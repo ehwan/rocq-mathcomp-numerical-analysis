@@ -3,7 +3,7 @@ From mathcomp Require Import classical_sets functions reals filter.
 From mathcomp Require Import topology normedtype derive sequences exp.
 
 Require Export ode.
-Require Import taylor_poly taylor_expansion.
+Require Import norm_bounds taylor_poly taylor_expansion.
 
 Set Implicit Arguments.
 Unset Strict Implicit.
@@ -36,8 +36,11 @@ Local Abbreviation beta := (rk2_beta coeffs).
 Local Abbreviation p := (rk2_p coeffs).
 Local Abbreviation q := (rk2_q coeffs).
 
+Context (problem : ode R).
+Local Abbreviation x_0 := (ode_x_0 problem).
+Local Abbreviation f := (ode_f problem).
+
 Section Method.
-Context (f : R -> R -> R) (x_0 : R).
 
 Local Definition K_1 (t_n X_n : R) : R := f t_n X_n.
 
@@ -63,28 +66,23 @@ Fixpoint X_n (h : R) (n : nat) : R :=
 
 End Method.
 
-Context (problem : ode R) (T : R) (T_pos : 0 < T).
-Local Abbreviation x_0 := (ode_x_0 problem).
-Local Abbreviation f := (ode_f problem).
+Context (T : R) (T_pos : 0 < T).
 Local Abbreviation f_domain_t := (ode_f_domain_t problem).
 Local Abbreviation f_domain_x := (ode_f_domain_x problem).
-Local Abbreviation integration_interval := (`[0, T]%R).
-Context (integration_interval_in_ode_interval :
-  {subset integration_interval <= ode_interval problem}).
+Context (T_in_interval : T \in ode_interval problem).
 
-Definition partial_t (g : R -> R -> R) (t y : R) : R :=
+Local Definition partial_t (g : R -> R -> R) (t y : R) : R :=
   (fun s => g s y)^`(1) t.
-Definition partial_x (g : R -> R -> R) (t y : R) : R :=
+Local Definition partial_x (g : R -> R -> R) (t y : R) : R :=
   (g t)^`(1) y.
 
-Definition has_partials (g_domain_t g_domain_x : interval R) (g gt gx : R -> R -> R) : Prop :=
-  {in g_domain_t, forall t : R, {in g_domain_x, forall y : R,
+Definition has_partials_on_f_domain (g gt gx : R -> R -> R) : Prop :=
+  {in f_domain_t, forall t : R, {in f_domain_x, forall y : R,
     is_diff (t, y) (fun z : R * R => g z.1 z.2)
       (fun dz : R * R => gt t y * dz.1 + gx t y * dz.2)}}.
 
-Definition bounded_on_rectangle (g_domain_t g_domain_x : interval R)
-    (g : R -> R -> R) (M : R) : Prop :=
-  {in g_domain_t, forall t : R, {in g_domain_x, forall y : R, `|g t y| <= M}}.
+Definition bounded_on_f_domain (g : R -> R -> R) (M : R) : Prop :=
+  {in f_domain_t, forall t : R, {in f_domain_x, forall y : R, `|g t y| <= M}}.
 
 Local Abbreviation f_t := (partial_t f).
 Local Abbreviation f_x := (partial_x f).
@@ -93,74 +91,39 @@ Local Abbreviation f_tx := (partial_x f_t).
 Local Abbreviation f_xx := (partial_x f_x).
 
 Record rk2_regularity := {
-  rk2_f_diff : has_partials f_domain_t f_domain_x f f_t f_x;
+  rk2_f_diff : has_partials_on_f_domain f f_t f_x;
   (* The two mixed partials agree on the rectangle. *)
-  rk2_f_t_diff : has_partials f_domain_t f_domain_x f_t f_tt f_tx;
-  rk2_f_x_diff : has_partials f_domain_t f_domain_x f_x f_tx f_xx;
+  rk2_f_t_diff : has_partials_on_f_domain f_t f_tt f_tx;
+  rk2_f_x_diff : has_partials_on_f_domain f_x f_tx f_xx;
 
   rk2_M_f : R;
-  rk2_M_x : R;
-  rk2_M_tt : R;
-  rk2_M_tx : R;
-  rk2_M_xx : R;
-  rk2_f_bound : bounded_on_rectangle f_domain_t f_domain_x f rk2_M_f;
-  rk2_f_x_bound : bounded_on_rectangle f_domain_t f_domain_x f_x rk2_M_x;
-  rk2_f_tt_bound : bounded_on_rectangle f_domain_t f_domain_x f_tt rk2_M_tt;
-  rk2_f_tx_bound : bounded_on_rectangle f_domain_t f_domain_x f_tx rk2_M_tx;
-  rk2_f_xx_bound : bounded_on_rectangle f_domain_t f_domain_x f_xx rk2_M_xx
+  rk2_M_ft : R;
+  rk2_M_fx : R;
+  rk2_M_ftt : R;
+  rk2_M_ftx : R;
+  rk2_M_fxx : R;
+  rk2_f_bound : bounded_on_f_domain f rk2_M_f;
+  rk2_f_t_bound : {in ode_interval problem, forall t : R,
+    {in f_domain_x, forall y : R, `|f_t t y| <= rk2_M_ft}};
+  rk2_f_x_bound : bounded_on_f_domain f_x rk2_M_fx;
+  rk2_f_tt_bound : bounded_on_f_domain f_tt rk2_M_ftt;
+  rk2_f_tx_bound : bounded_on_f_domain f_tx rk2_M_ftx;
+  rk2_f_xx_bound : bounded_on_f_domain f_xx rk2_M_fxx
 }.
 
 Context (regularity : rk2_regularity).
 Local Abbreviation M_f := (rk2_M_f regularity).
-Local Abbreviation M_x := (rk2_M_x regularity).
-Local Abbreviation M_tt := (rk2_M_tt regularity).
-Local Abbreviation M_tx := (rk2_M_tx regularity).
-Local Abbreviation M_xx := (rk2_M_xx regularity).
-
-Local Lemma integration_interval_in_f_domain_t : {subset integration_interval <= f_domain_t}.
-Proof.
-move=> t ht.
-apply: ode_interval_in_domain_t.
-apply: integration_interval_in_ode_interval.
-exact: ht.
-Qed.
+Local Abbreviation M_ft := (rk2_M_ft regularity).
+Local Abbreviation M_fx := (rk2_M_fx regularity).
+Local Abbreviation M_ftt := (rk2_M_ftt regularity).
+Local Abbreviation M_ftx := (rk2_M_ftx regularity).
+Local Abbreviation M_fxx := (rk2_M_fxx regularity).
 
 Local Definition K_2_in_domain (h t_n X_n : R) : Prop :=
-  t_n + p * h \in f_domain_t /\ X_n + q * h * K_1 f t_n X_n \in f_domain_x.
+  t_n + p * h \in f_domain_t /\ X_n + q * h * K_1 t_n X_n \in f_domain_x.
 
 Local Definition Phi (h t x1 : R) : R :=
   f t x1 + h / 2 * (f_t t x1 + f t x1 * f_x t x1).
-
-Local Lemma norm_bound_ge0 (a A : R) : `|a| <= A -> 0 <= A.
-Proof.
-move=> bound.
-have a0 : 0 <= `|a|.
-- exact: normr_ge0.
-by lra.
-Qed.
-
-Local Lemma norm_sum_bound (a b A B : R) :
-  `|a| <= A -> `|b| <= B -> `|a + b| <= A + B.
-Proof.
-move=> ha hb.
-apply: le_trans.
-- exact: ler_normD.
-- apply: lerD.
-  + exact: ha.
-  + exact: hb.
-Qed.
-
-Local Lemma norm_product_bound (a b A B : R) :
-  `|a| <= A -> `|b| <= B -> `|a * b| <= A * B.
-Proof.
-move=> ha hb.
-rewrite normrM.
-apply: ler_pM.
-- exact: normr_ge0.
-- exact: normr_ge0.
-- exact: ha.
-- exact: hb.
-Qed.
 
 (* The equality recurrence has general term (r ^+ n - 1) * B,
    where r = 1 + h * L and B = (K / L) * h ^+ 2. *)
@@ -279,38 +242,14 @@ apply: le_trans.
     by nra.
 Qed.
 
-Local Lemma lipschitz_of_derivative_bound_on_interval (g : R -> R) (M : R)
-    (I : interval R) :
-  {in I, forall s : R, derivable g s 1} ->
-  {in I, forall s : R, `|g^`(1) s| <= M} ->
-  {in I &, forall x1 x2 : R, `|g x1 - g x2| <= M * `|x1 - x2|}.
-Proof.
-move=> dg bg x1 x2 h1 h2.
-have rem : `|g x1 - taylor_sum g 0 x2 x1| <= M * `|x1 - x2| ^+ 1.
-- apply: rk2_taylor_bound.
-  + exact: h2.
-  + exact: h1.
-  + by case=> [|k].
-  + exact: bg.
-by rewrite taylor_sum0 expr1 in rem.
-Qed.
-
 (* Stability of Phi in the state variable. *)
-Let Phi_constant : R := M_x + T / 2 * (M_tx + M_x ^+ 2 + M_f * M_xx).
+Let Phi_constant : R := M_fx + T / 2 * (M_ftx + M_fx ^+ 2 + M_f * M_fxx).
 
 Let L : R := 1 + `|Phi_constant|.
 
-Local Lemma L_positive : 0 < L.
-Proof.
-rewrite /L.
-have bound : 0 <= `|Phi_constant|.
-- exact: normr_ge0.
-by lra.
-Qed.
-
 Section CoordinateLines.
 
-Context (g g_t g_x : R -> R -> R) (g_diff : has_partials f_domain_t f_domain_x g g_t g_x).
+Context (g g_t g_x : R -> R -> R) (g_diff : has_partials_on_f_domain g g_t g_x).
 Context (t y : R) (ht : t \in f_domain_t) (hy : y \in f_domain_x).
 
 Local Lemma differentiable_of_partials :
@@ -380,89 +319,35 @@ case: k => [|[|k]] // _.
   + exact: hy.
 Qed.
 
-Local Lemma f_lipschitz (t x1 x2 : R) :
-  t \in f_domain_t -> x1 \in f_domain_x -> x2 \in f_domain_x ->
-  `|f t x1 - f t x2| <= M_x * `|x1 - x2|.
-Proof.
-move=> ht hx hx2.
-apply: lipschitz_of_derivative_bound_on_interval.
-- move=> y hy.
-  apply: derivable_in_x_of_partials.
-  + exact: (rk2_f_diff regularity).
-  + exact: ht.
-  + exact: hy.
-- apply: rk2_f_x_bound.
-  exact: ht.
-- exact: hx.
-- exact: hx2.
-Qed.
-
-Local Lemma f_t_lipschitz (t x1 x2 : R) :
-  t \in f_domain_t -> x1 \in f_domain_x -> x2 \in f_domain_x ->
-  `|f_t t x1 - f_t t x2| <= M_tx * `|x1 - x2|.
-Proof.
-move=> ht hx hx2.
-apply: lipschitz_of_derivative_bound_on_interval.
-- move=> y hy.
-  apply: derivable_in_x_of_partials.
-  + exact: (rk2_f_t_diff regularity).
-  + exact: ht.
-  + exact: hy.
-- apply: rk2_f_tx_bound.
-  exact: ht.
-- exact: hx.
-- exact: hx2.
-Qed.
-
-Local Lemma f_x_lipschitz (t x1 x2 : R) :
-  t \in f_domain_t -> x1 \in f_domain_x -> x2 \in f_domain_x ->
-  `|f_x t x1 - f_x t x2| <= M_xx * `|x1 - x2|.
-Proof.
-move=> ht hx hx2.
-apply: lipschitz_of_derivative_bound_on_interval.
-- move=> y hy.
-  apply: derivable_in_x_of_partials.
-  + exact: (rk2_f_x_diff regularity).
-  + exact: ht.
-  + exact: hy.
-- apply: rk2_f_xx_bound.
-  exact: ht.
-- exact: hx.
-- exact: hx2.
-Qed.
-
 (* Derivatives of the exact solution and its Taylor remainder. *)
-Let M_dft : R := M_tt + M_tx * M_f.
-Let M_x2 (ft0 : R) : R := `|ft0| + M_dft * T + M_f * M_x.
-Let M_3 (ft0 : R) : R := M_dft + (M_f * (M_tx + M_xx * M_f) + M_x * M_x2 ft0).
+Let M_dft : R := M_ftt + M_ftx * M_f.
+Let M_x2 : R := M_ft + M_f * M_fx.
+Let M_3 : R := M_dft + (M_f * (M_ftx + M_fxx * M_f) + M_fx * M_x2).
 
 Let M_K2 : R :=
-  M_tt * p ^+ 2 + M_xx * M_f ^+ 2 * q ^+ 2 + M_tx * M_f * (`|q| * `|p|).
+  M_ftt * p ^+ 2 + M_fxx * M_f ^+ 2 * q ^+ 2 + M_ftx * M_f * (`|q| * `|p|).
 
-Let K (ft0 : R) : R := `|M_3 ft0 + `|beta| * M_K2|.
+Let K : R := `|M_3 + `|beta| * M_K2|.
 
-(* ft0 is the time partial derivative of f at (0, x_0). *)
-Definition rk2_error_radius (ft0 : R) : R :=
-  (expR (L * T) - 1) * (K ft0 / L).
+Definition rk2_error_radius : R :=
+  (expR (L * T) - 1) * (K / L).
 
 Local Abbreviation error_bound x C :=
   (forall (h : R) (n : nat),
     0 < h -> n%:R * h <= T ->
     (forall i : nat, (i < n)%N ->
-      X_n f x_0 h i \in f_domain_x /\
+      X_n h i \in f_domain_x /\
       i%:R * h + p * h \in f_domain_t /\
-      X_n f x_0 h i + q * h * f (i%:R * h) (X_n f x_0 h i) \in f_domain_x) ->
-    `|x (n%:R * h) - X_n f x_0 h n| <= C * h ^+ 2).
-
-Local Abbreviation ft_initial := (f_t 0 x_0).
+      X_n h i + q * h * f (i%:R * h) (X_n h i) \in f_domain_x) ->
+    `|x (n%:R * h) - X_n h n| <= C * h ^+ 2).
 
 (* Prove the estimate for any witness before applying the existence lemma. *)
 Section ErrorForSolution.
 Variable x : R -> R.
 Hypothesis x_initial : x 0 = x_0.
-Hypothesis x_ode : {in integration_interval, forall t : R, is_derive t 1 x (f t (x t))}.
-Hypothesis solution_in_f_domain_x : {in integration_interval, forall t : R, x t \in f_domain_x}.
-Local Definition E_n (h : R) (n : nat) : R := `|x (t_n h n) - X_n f x_0 h n|.
+Hypothesis x_ode : {in ode_interval problem, forall t : R, is_derive t 1 x (f t (x t))}.
+Hypothesis solution_in_f_domain_x : {in ode_interval problem, forall t : R, x t \in f_domain_x}.
+Local Definition E_n (h : R) (n : nat) : R := `|x (t_n h n) - X_n h n|.
 
 Local Lemma E_n_initial (h : R) : E_n h 0%N = 0.
 Proof.
@@ -473,7 +358,7 @@ Qed.
 Local Notation "'along' g" := (fun s : R => g s (x s)) (at level 10).
 
 Local Lemma derivative_along_solution (t : R) (g g_t g_x : R -> R -> R) :
-  t \in integration_interval -> has_partials f_domain_t f_domain_x g g_t g_x ->
+  t \in ode_interval problem -> has_partials_on_f_domain g g_t g_x ->
   is_derive t 1 (along g)
     (g_t t (x t) + g_x t (x t) * f t (x t)).
 Proof.
@@ -492,7 +377,7 @@ pose dg := fun dz : R * R => g_t t (x t) * dz.1 + g_x t (x t) * dz.2.
 have [dcomp dcompE] : is_diff t ((fun z : R * R => g z.1 z.2) \o curve) (dg \o tangent).
 - apply: is_diff_comp.
   apply: g_diff.
-  + apply: integration_interval_in_f_domain_t.
+  + apply: ode_interval_in_domain_t.
     exact: ht.
   + apply: solution_in_f_domain_x.
     exact: ht.
@@ -504,7 +389,7 @@ apply: DeriveDef.
   by ring.
 Qed.
 
-Local Lemma f_solution_derivative (t : R) : t \in integration_interval ->
+Local Lemma f_solution_derivative (t : R) : t \in ode_interval problem ->
   is_derive t 1 (along f)
     (f_t t (x t) + f_x t (x t) * f t (x t)).
 Proof.
@@ -514,7 +399,7 @@ apply: derivative_along_solution.
 - exact: (rk2_f_diff regularity).
 Qed.
 
-Local Lemma f_t_solution_derivative (t : R) : t \in integration_interval ->
+Local Lemma f_t_solution_derivative (t : R) : t \in ode_interval problem ->
   is_derive t 1 (along f_t)
     (f_tt t (x t) + f_tx t (x t) * f t (x t)).
 Proof.
@@ -524,7 +409,7 @@ apply: derivative_along_solution.
 - exact: (rk2_f_t_diff regularity).
 Qed.
 
-Local Lemma f_x_solution_derivative (t : R) : t \in integration_interval ->
+Local Lemma f_x_solution_derivative (t : R) : t \in ode_interval problem ->
   is_derive t 1 (along f_x)
     (f_tx t (x t) + f_xx t (x t) * f t (x t)).
 Proof.
@@ -541,7 +426,7 @@ Let jerk (t : R) : R :=
   (f t (x t) * (f_tx t (x t) + f_xx t (x t) * f t (x t)) +
    f_x t (x t) * acceleration t).
 
-Local Lemma acceleration_derivative (t : R) : t \in integration_interval ->
+Local Lemma acceleration_derivative (t : R) : t \in ode_interval problem ->
   is_derive t 1 acceleration (jerk t).
 Proof.
 move=> ht.
@@ -559,12 +444,12 @@ apply: is_derive_eq.
 - by rewrite /jerk /acceleration /= [f_x t (x t) * f t (x t)]mulrC.
 Qed.
 
-Local Lemma dft_along_bound : {in integration_interval, forall t : R,
+Local Lemma dft_along_bound : {in ode_interval problem, forall t : R,
   `|f_tt t (x t) + f_tx t (x t) * f t (x t)| <= M_dft}.
 Proof.
 move=> t ht.
 have htf : t \in f_domain_t.
-- apply: integration_interval_in_f_domain_t.
+- apply: ode_interval_in_domain_t.
   exact: ht.
 have hx : x t \in f_domain_x.
 - apply: solution_in_f_domain_x.
@@ -582,58 +467,20 @@ apply: norm_sum_bound.
     * exact: hx.
 Qed.
 
-Local Lemma dft_bound :
-  {in integration_interval, forall t : R, `|(along f_t)^`(1) t| <= M_dft}.
+Local Lemma acceleration_bound : {in ode_interval problem, forall t : R, `|acceleration t| <= M_x2}.
 Proof.
 move=> t ht.
-have [_ dtE] : is_derive t 1 (along f_t)
-    (f_tt t (x t) + f_tx t (x t) * f t (x t)).
-- apply: f_t_solution_derivative.
-  exact: ht.
-rewrite derive1n1 derive1E dtE.
-apply: dft_along_bound.
-exact: ht.
-Qed.
-
-Local Lemma acceleration_bound : {in `[0, T]%R, forall t : R, `|acceleration t| <= M_x2 ft_initial}.
-Proof.
-move=> t ht.
-have h0 : 0 \in integration_interval.
-- rewrite in_itv /= lexx /=.
-  apply: ltW.
-  exact: T_pos.
-have /andP [t0 tT] : (0 <= t) && (t <= T).
-- exact: ht.
-pose ft_curve := along f_t.
-have lip : {in integration_interval &, forall u v : R,
-    `|ft_curve u - ft_curve v| <= M_dft * `|u - v|}.
-- apply: lipschitz_of_derivative_bound_on_interval.
-  + move=> s hs.
-    apply: ex_derive.
-    apply: f_t_solution_derivative.
-    exact: hs.
-  + exact: dft_bound.
-have ft_change : `|ft_curve t - ft_curve 0| <= M_dft * `|t - 0|.
-- apply: lip.
-  + exact: ht.
-  + exact: h0.
-rewrite /ft_curve /= subr0 [`|t|]ger0_norm // in ft_change.
-have dft0 : 0 <= M_dft.
-- apply: norm_bound_ge0.
-  apply: dft_bound.
-  exact: ht.
-have diff_norm : `|f_t t (x t)| - `|f_t 0 (x 0)| <= `|f_t t (x t) - f_t 0 (x 0)|.
-- exact: lerB_dist.
-rewrite x_initial in ft_change diff_norm.
 have htf : t \in f_domain_t.
-- apply: integration_interval_in_f_domain_t.
+- apply: ode_interval_in_domain_t.
   exact: ht.
 have hx : x t \in f_domain_x.
 - apply: solution_in_f_domain_x.
   exact: ht.
 rewrite /acceleration.
 apply: norm_sum_bound.
-- by nra.
+- apply: rk2_f_t_bound.
+  + exact: ht.
+  + exact: hx.
 - apply: norm_product_bound.
   + apply: rk2_f_bound.
     * exact: htf.
@@ -643,11 +490,11 @@ apply: norm_sum_bound.
     * exact: hx.
 Qed.
 
-Local Lemma jerk_bound : {in `[0, T]%R, forall t : R, `|jerk t| <= M_3 ft_initial}.
+Local Lemma jerk_bound : {in ode_interval problem, forall t : R, `|jerk t| <= M_3}.
 Proof.
 move=> t ht.
 have htf : t \in f_domain_t.
-- apply: integration_interval_in_f_domain_t.
+- apply: ode_interval_in_domain_t.
   exact: ht.
 have hx : x t \in f_domain_x.
 - apply: solution_in_f_domain_x.
@@ -656,11 +503,11 @@ have bf : `|f t (x t)| <= M_f.
 - apply: rk2_f_bound.
   + exact: htf.
   + exact: hx.
-have bx : `|f_x t (x t)| <= M_x.
+have bx : `|f_x t (x t)| <= M_fx.
 - apply: rk2_f_x_bound.
   + exact: htf.
   + exact: hx.
-have bdfx : `|f_tx t (x t) + f_xx t (x t) * f t (x t)| <= M_tx + M_xx * M_f.
+have bdfx : `|f_tx t (x t) + f_xx t (x t) * f t (x t)| <= M_ftx + M_fxx * M_f.
 - apply: norm_sum_bound.
   + apply: rk2_f_tx_bound.
     * exact: htf.
@@ -684,69 +531,120 @@ apply: norm_sum_bound.
       exact: ht.
 Qed.
 
-Section AtStage.
+Section Lipschitz.
 
-Context (h : R) (n : nat).
-Let t : R := t_n h n.
-Context (hpos : 0 < h) (endT : t + h <= T).
-
-Local Lemma step_time_ge0 : 0 <= t.
+Local Lemma lipschitz_of_derivative_bound_on_interval (g : R -> R) (M : R)
+    (I : interval R) :
+  {in I, forall s : R, derivable g s 1} ->
+  {in I, forall s : R, `|g^`(1) s| <= M} ->
+  {in I &, forall x1 x2 : R, `|g x1 - g x2| <= M * `|x1 - x2|}.
 Proof.
-apply: mulr_ge0.
-- exact: ler0n.
-- apply: ltW.
-  exact: hpos.
+move=> dg bg x1 x2 h1 h2.
+have rem : `|g x1 - taylor_sum g 0 x2 x1| <= M * `|x1 - x2| ^+ 1.
+- apply: rk2_taylor_bound.
+  + exact: h2.
+  + exact: h1.
+  + by case=> [|k].
+  + exact: bg.
+by rewrite taylor_sum0 expr1 in rem.
 Qed.
 
-Local Lemma step_start_in_interval : t \in `[0, T]%R.
+Local Lemma f_lipschitz (t x1 x2 : R) :
+  t \in f_domain_t -> x1 \in f_domain_x -> x2 \in f_domain_x ->
+  `|f t x1 - f t x2| <= M_fx * `|x1 - x2|.
 Proof.
-move: step_time_ge0 hpos endT.
-rewrite in_itv /=.
+move=> ht hx hx2.
+apply: lipschitz_of_derivative_bound_on_interval.
+- move=> y hy.
+  apply: derivable_in_x_of_partials.
+  + exact: (rk2_f_diff regularity).
+  + exact: ht.
+  + exact: hy.
+- apply: rk2_f_x_bound.
+  exact: ht.
+- exact: hx.
+- exact: hx2.
+Qed.
+
+Local Lemma f_t_lipschitz (t x1 x2 : R) :
+  t \in f_domain_t -> x1 \in f_domain_x -> x2 \in f_domain_x ->
+  `|f_t t x1 - f_t t x2| <= M_ftx * `|x1 - x2|.
+Proof.
+move=> ht hx hx2.
+apply: lipschitz_of_derivative_bound_on_interval.
+- move=> y hy.
+  apply: derivable_in_x_of_partials.
+  + exact: (rk2_f_t_diff regularity).
+  + exact: ht.
+  + exact: hy.
+- apply: rk2_f_tx_bound.
+  exact: ht.
+- exact: hx.
+- exact: hx2.
+Qed.
+
+Local Lemma f_x_lipschitz (t x1 x2 : R) :
+  t \in f_domain_t -> x1 \in f_domain_x -> x2 \in f_domain_x ->
+  `|f_x t x1 - f_x t x2| <= M_fxx * `|x1 - x2|.
+Proof.
+move=> ht hx hx2.
+apply: lipschitz_of_derivative_bound_on_interval.
+- move=> y hy.
+  apply: derivable_in_x_of_partials.
+  + exact: (rk2_f_x_diff regularity).
+  + exact: ht.
+  + exact: hy.
+- apply: rk2_f_xx_bound.
+  exact: ht.
+- exact: hx.
+- exact: hx2.
+Qed.
+
+Local Lemma L_positive : 0 < L.
+Proof.
+rewrite /L.
+have bound : 0 <= `|Phi_constant|.
+- exact: normr_ge0.
 by lra.
 Qed.
 
-Local Lemma step_start_in_f_domain_t : t \in f_domain_t.
-Proof.
-apply: integration_interval_in_f_domain_t.
-exact: step_start_in_interval.
-Qed.
-
-Local Lemma Phi_lipschitz (x1 x2 : R) :
+Local Lemma Phi_lipschitz (h t x1 x2 : R) :
+  0 <= h -> h <= T -> t \in f_domain_t ->
   x1 \in f_domain_x -> x2 \in f_domain_x ->
   `|Phi h t x1 - Phi h t x2| <= L * `|x1 - x2|.
 Proof.
-move=> h1 h2.
+move=> h0 hT ht h1 h2.
 pose dist := `|x1 - x2|.
 pose accel := fun y : R => f_t t y + f t y * f_x t y.
-have bf : `|f t x1 - f t x2| <= M_x * dist.
+have bf : `|f t x1 - f t x2| <= M_fx * dist.
 - apply: f_lipschitz.
-  + exact: step_start_in_f_domain_t.
+  + exact: ht.
   + exact: h1.
   + exact: h2.
-have bt : `|f_t t x1 - f_t t x2| <= M_tx * dist.
+have bt : `|f_t t x1 - f_t t x2| <= M_ftx * dist.
 - apply: f_t_lipschitz.
-  + exact: step_start_in_f_domain_t.
+  + exact: ht.
   + exact: h1.
   + exact: h2.
-have bx : `|f_x t x1 - f_x t x2| <= M_xx * dist.
+have bx : `|f_x t x1 - f_x t x2| <= M_fxx * dist.
 - apply: f_x_lipschitz.
-  + exact: step_start_in_f_domain_t.
+  + exact: ht.
   + exact: h1.
   + exact: h2.
-have bprod1 : `|f_x t x1 * (f t x1 - f t x2)| <= M_x * (M_x * dist).
+have bprod1 : `|f_x t x1 * (f t x1 - f t x2)| <= M_fx * (M_fx * dist).
 - apply: norm_product_bound.
   + apply: rk2_f_x_bound.
-    * exact: step_start_in_f_domain_t.
+    * exact: ht.
     * exact: h1.
   + exact: bf.
-have bprod2 : `|f t x2 * (f_x t x1 - f_x t x2)| <= M_f * (M_xx * dist).
+have bprod2 : `|f t x2 * (f_x t x1 - f_x t x2)| <= M_f * (M_fxx * dist).
 - apply: norm_product_bound.
   + apply: rk2_f_bound.
-    * exact: step_start_in_f_domain_t.
+    * exact: ht.
     * exact: h2.
   + exact: bx.
 have bd : `|accel x1 - accel x2| <=
-    (M_tx + M_x ^+ 2 + M_f * M_xx) * dist.
+    (M_ftx + M_fx ^+ 2 + M_f * M_fxx) * dist.
 - pose delta_ft := f_t t x1 - f_t t x2.
   pose f_x_delta_f := f_x t x1 * (f t x1 - f t x2).
   pose f_delta_fx := f t x2 * (f_x t x1 - f_x t x2).
@@ -755,8 +653,8 @@ have bd : `|accel x1 - accel x2| <=
   + rewrite /accel /delta_ft /f_x_delta_f /f_delta_fx.
     by ring.
   rewrite decompose.
-  rewrite (_ : (M_tx + M_x ^+ 2 + M_f * M_xx) * dist =
-      M_tx * dist + M_x * (M_x * dist) + M_f * (M_xx * dist)).
+  rewrite (_ : (M_ftx + M_fx ^+ 2 + M_f * M_fxx) * dist =
+      M_ftx * dist + M_fx * (M_fx * dist) + M_f * (M_fxx * dist)).
   + by ring.
   apply: norm_sum_bound.
   + apply: norm_sum_bound.
@@ -764,13 +662,11 @@ have bd : `|accel x1 - accel x2| <=
     * exact: bprod1.
   + exact: bprod2.
 have half0 : 0 <= h / 2.
-- move: hpos.
-  by lra.
+- by lra.
 have halfT : h / 2 <= T / 2.
-- move: step_time_ge0 endT.
-  by lra.
+- by lra.
 have scale : h / 2 * `|accel x1 - accel x2| <=
-    T / 2 * ((M_tx + M_x ^+ 2 + M_f * M_xx) * dist).
+    T / 2 * ((M_ftx + M_fx ^+ 2 + M_f * M_fxx) * dist).
 - apply: ler_pM.
   + exact: half0.
   + exact: normr_ge0.
@@ -794,6 +690,49 @@ apply: le_trans.
   by lra.
 Qed.
 
+End Lipschitz.
+
+Section AtStage.
+
+Context (h : R) (n : nat).
+Let t : R := t_n h n.
+Context (hpos : 0 < h) (endT : t + h <= T).
+
+Local Lemma step_time_ge0 : 0 <= t.
+Proof.
+apply: mulr_ge0.
+- exact: ler0n.
+- apply: ltW.
+  exact: hpos.
+Qed.
+
+Local Lemma step_in_ode_interval : {subset `[t, t + h]%R <= ode_interval problem}.
+Proof.
+apply: subitvP.
+have step_in_segment : (`[t, t + h] <= `[0, T])%O.
+- by rewrite subitvE !bnd_simp step_time_ge0 endT.
+apply: le_trans.
+- exact: step_in_segment.
+- move: (ode_zero_in_interval problem) T_in_interval.
+  case: (ode_interval problem) => l u.
+  rewrite !itv_boundlr => /andP [l0 _] /andP [_ Tu].
+  by rewrite subitvE l0 Tu.
+Qed.
+
+Local Lemma step_start_in_interval : t \in ode_interval problem.
+Proof.
+apply: step_in_ode_interval.
+rewrite in_itv /= lexx /=.
+move: hpos.
+by lra.
+Qed.
+
+Local Lemma step_start_in_f_domain_t : t \in f_domain_t.
+Proof.
+apply: ode_interval_in_domain_t.
+exact: step_start_in_interval.
+Qed.
+
 (* Differentiate the quadratic in its center, holding the endpoint b fixed. *)
 Local Lemma quadratic_center_derivative (u v a : R -> R) (s b j : R) :
   is_derive s 1 u (v s) -> is_derive s 1 v (a s) -> is_derive s 1 a j ->
@@ -808,25 +747,13 @@ Qed.
 
 (* Taylor's quadratic evaluated at the step endpoint as its center s varies. *)
 Local Lemma exact_Phi_remainder :
-  `|x (t + h) - (x t + h * Phi h t (x t))| <= M_3 ft_initial * h ^+ 3.
+  `|x (t + h) - (x t + h * Phi h t (x t))| <= M_3 * h ^+ 3.
 Proof.
 pose b := t + h.
 pose velocity := along f.
 pose poly := (x + (cst b - id) * velocity +
     (cst b - id)^+2 * cst (2^-1 : R) * acceleration)%R.
-have step_in : {subset `[t, b]%R <= integration_interval}.
-- move=> s.
-  rewrite !in_itv /=.
-  move=> /andP [ts sb].
-  apply/andP.
-  split.
-  + apply: le_trans.
-    * exact: step_time_ge0.
-    * exact: ts.
-  + apply: le_trans.
-    * exact: sb.
-    * exact: endT.
-have dpoly (s : R) : s \in integration_interval ->
+have dpoly (s : R) : s \in ode_interval problem ->
     is_derive s 1 poly ((b - s)^+2 / 2 * jerk s).
 - move=> hs.
   rewrite /poly.
@@ -839,21 +766,21 @@ have dpoly (s : R) : s \in integration_interval ->
   + apply: acceleration_derivative.
     exact: hs.
 have lip : {in `[t, b]%R &, forall u v : R,
-    `|poly u - poly v| <= (M_3 ft_initial * h^+2) * `|u - v|}.
+    `|poly u - poly v| <= (M_3 * h^+2) * `|u - v|}.
 - apply: lipschitz_of_derivative_bound_on_interval.
-  + move=> s /step_in /dpoly [ds _].
+  + move=> s /step_in_ode_interval /dpoly [ds _].
     exact: ds.
   + move=> s hs.
-    have hsT : s \in integration_interval.
-    * apply: step_in.
+    have hsI : s \in ode_interval problem.
+    * apply: step_in_ode_interval.
       exact: hs.
     have [_ ds] : is_derive s 1 poly ((b - s)^+2 / 2 * jerk s).
     * apply: dpoly.
-      exact: hsT.
+      exact: hsI.
     rewrite derive1n1 derive1E ds mulrC.
     apply: norm_product_bound.
     * apply: jerk_bound.
-      exact: hsT.
+      exact: hsI.
     * move: hs.
       rewrite in_itv /= => /andP [ts sb].
       have bs0 : 0 <= b - s.
@@ -875,7 +802,7 @@ have tb : t <= b.
 - rewrite /b.
   move: hpos.
   by lra.
-have rem : `|poly b - poly t| <= (M_3 ft_initial * h ^+ 2) * `|b - t|.
+have rem : `|poly b - poly t| <= (M_3 * h ^+ 2) * `|b - t|.
 - apply: lip.
   + by rewrite in_itv /= lexx andbT.
   + by rewrite in_itv /= lexx.
@@ -890,24 +817,24 @@ rewrite [h ^+ 3]exprSr mulrA.
 exact: rem.
 Qed.
 
-Let X : R := X_n f x_0 h n.
+Let X : R := X_n h n.
 Context (hX : X \in f_domain_x).
 Context (hK2 : K_2_in_domain h t X).
 
 (* Taylor-expand K_2 in time, then in the state, with K_1 fixed. *)
 Local Lemma K_2_taylor_remainder :
-  `|K_2 f h t X - (K_1 f t X + f_t t X * (p * h) +
-    K_1 f t X * f_x t X * (q * h))| <= M_K2 * h ^+ 2.
+  `|K_2 h t X - (K_1 t X + f_t t X * (p * h) +
+    K_1 t X * f_x t X * (q * h))| <= M_K2 * h ^+ 2.
 Proof.
 move: hK2 => [hend hw].
 pose dt := p * h.
 pose dq := q * h.
-pose dx := dq * K_1 f t X.
+pose dx := dq * K_1 t X.
 pose w := X + dx.
 rewrite -/dq -/dx -/w in hw.
 pose time_slice := fun s : R => f s w.
 have et : `|time_slice (t + dt) - taylor_sum time_slice 1 t (t + dt)| <=
-    M_tt * `|t + dt - t| ^+ 2.
+    M_ftt * `|t + dt - t| ^+ 2.
 - apply: rk2_taylor_bound.
   + exact: step_start_in_f_domain_t.
   + exact: hend.
@@ -925,7 +852,7 @@ rewrite /time_slice in et.
 rewrite addrAC subrr add0r in et.
 have dw : w - X = dx.
 - by rewrite /w addrAC subrr add0r.
-have ex : `|f t w - taylor_sum (f t) 1 X w| <= M_xx * `|w - X| ^+ 2.
+have ex : `|f t w - taylor_sum (f t) 1 X w| <= M_fxx * `|w - X| ^+ 2.
 - apply: rk2_taylor_bound.
   + exact: hX.
   + exact: hw.
@@ -938,13 +865,13 @@ have ex : `|f t w - taylor_sum (f t) 1 X w| <= M_xx * `|w - X| ^+ 2.
     exact: step_start_in_f_domain_t.
 rewrite taylor_linear in ex.
 rewrite dw in ex.
-have em : `|f_t t w - f_t t X| <= M_tx * `|w - X|.
+have em : `|f_t t w - f_t t X| <= M_ftx * `|w - X|.
 - apply: f_t_lipschitz.
   + exact: step_start_in_f_domain_t.
   + exact: hw.
   + exact: hX.
 rewrite dw in em.
-have K_1_bound : `|K_1 f t X| <= M_f.
+have K_1_bound : `|K_1 t X| <= M_f.
 - apply: rk2_f_bound.
   + exact: step_start_in_f_domain_t.
   + exact: hX.
@@ -952,17 +879,17 @@ have dx_bound : `|dx| <= `|dq| * M_f.
 - apply: norm_product_bound.
   + exact: lexx.
   + exact: K_1_bound.
-have hxx : 0 <= M_xx.
+have hxx : 0 <= M_fxx.
 - apply: norm_bound_ge0.
   apply: rk2_f_xx_bound.
   + exact: step_start_in_f_domain_t.
   + exact: hX.
-have htx : 0 <= M_tx.
+have htx : 0 <= M_ftx.
 - apply: norm_bound_ge0.
   apply: rk2_f_tx_bound.
   + exact: step_start_in_f_domain_t.
   + exact: hX.
-have ex' : `|f t w - (K_1 f t X + f_x t X * dx)| <= M_xx * (`|dq| * M_f) ^+ 2.
+have ex' : `|f t w - (K_1 t X + f_x t X * dx)| <= M_fxx * (`|dq| * M_f) ^+ 2.
 - apply: le_trans.
   + exact: ex.
   + apply: ler_wpM2l.
@@ -972,19 +899,19 @@ have ex' : `|f t w - (K_1 f t X + f_x t X * dx)| <= M_xx * (`|dq| * M_f) ^+ 2.
       -- apply: norm_bound_ge0.
          exact: dx_bound.
       -- exact: dx_bound.
-have em' : `|(f_t t w - f_t t X) * dt| <= M_tx * (`|dq| * M_f) * `|dt|.
+have em' : `|(f_t t w - f_t t X) * dt| <= M_ftx * (`|dq| * M_f) * `|dt|.
 - apply: norm_product_bound.
   + by nra.
   + exact: lexx.
 rewrite real_normK in et.
 - exact: num_real.
 have /ler_normlP [t_taylor_lo t_taylor_hi] :
-    `|f (t + dt) w - (f t w + f_t t w * dt)| <= M_tt * dt ^+ 2.
+    `|f (t + dt) w - (f t w + f_t t w * dt)| <= M_ftt * dt ^+ 2.
 - exact: et.
 move/ler_normlP: ex' => [x_taylor_lo x_taylor_hi].
 move/ler_normlP: em' => [mixed_lo mixed_hi].
-have remainder_sum : M_tt * dt ^+ 2 + M_xx * (`|dq| * M_f) ^+ 2 +
-    M_tx * (`|dq| * M_f) * `|dt| = M_K2 * h ^+ 2.
+have remainder_sum : M_ftt * dt ^+ 2 + M_fxx * (`|dq| * M_f) ^+ 2 +
+    M_ftx * (`|dq| * M_f) * `|dt| = M_K2 * h ^+ 2.
 - rewrite /dt /dq /M_K2.
   rewrite !normrM [`|h|]gtr0_norm //.
   rewrite -[q ^+ 2]real_normK.
@@ -998,11 +925,11 @@ Qed.
 
 (* The order conditions give the same linear term in alpha * K_1 + beta * K_2 and Phi. *)
 Local Lemma lemma1_Phi_K_1_K_2 :
-  `|alpha * K_1 f t X + beta * K_2 f h t X - Phi h t X| <=
+  `|alpha * K_1 t X + beta * K_2 h t X - Phi h t X| <=
     `|beta| * (M_K2 * h ^+ 2).
 Proof.
-pose K_1 := K_1 f t X.
-pose K_2 := K_2 f h t X.
+pose K_1 := K_1 t X.
+pose K_2 := K_2 h t X.
 pose linear_K2 := K_1 + f_t t X * (p * h) + K_1 * f_x t X * (q * h).
 have match_Phi : alpha * K_1 + beta * linear_K2 = Phi h t X.
 - change (alpha * K_1 + beta * linear_K2 =
@@ -1024,7 +951,7 @@ apply: ler_wpM2l.
 Qed.
 
 Local Lemma numerical_Phi_remainder :
-  `|rk2_step f h t X - (X + h * Phi h t X)| <=
+  `|rk2_step h t X - (X + h * Phi h t X)| <=
     (`|beta| * M_K2) * h ^+ 3.
 Proof.
 rewrite /rk2_step.
@@ -1041,20 +968,25 @@ Qed.
 
 (* Subtract the two expansions and apply the Lipschitz bound for Phi. *)
 Local Lemma E_n_step :
-  `|x (t + h) - rk2_step f h t X| <=
-    (1 + h * L) * `|x t - X| + K ft_initial * h ^+ 3.
+  `|x (t + h) - rk2_step h t X| <=
+    (1 + h * L) * `|x t - X| + K * h ^+ 3.
 Proof.
 move/ler_normlP: exact_Phi_remainder => [exact_lo exact_hi].
 move/ler_normlP: numerical_Phi_remainder => [num_lo num_hi].
 have /ler_normlP [phi_lo phi_hi] :
     `|Phi h t (x t) - Phi h t X| <= L * `|x t - X|.
 - apply: Phi_lipschitz.
+  + apply: ltW.
+    exact: hpos.
+  + move: step_time_ge0 endT.
+    by lra.
+  + exact: step_start_in_f_domain_t.
   + apply: solution_in_f_domain_x.
     exact: step_start_in_interval.
   + exact: hX.
 have /ler_normlP [error_lo error_hi] : `|x t - X| <= `|x t - X|.
 - exact: lexx.
-have cubic_bound : (M_3 ft_initial + `|beta| * M_K2) * h ^+ 3 <= K ft_initial * h ^+ 3.
+have cubic_bound : (M_3 + `|beta| * M_K2) * h ^+ 3 <= K * h ^+ 3.
 - apply: ler_wpM2r.
   + apply: exprn_ge0.
     apply: ltW.
@@ -1069,7 +1001,7 @@ split.
 Qed.
 
 Local Lemma E_n_recurrence :
-  E_n h n.+1 <= (1 + h * L) * E_n h n + K ft_initial * h ^+ 3.
+  E_n h n.+1 <= (1 + h * L) * E_n h n + K * h ^+ 3.
 Proof.
 rewrite /E_n t_nS.
 exact: E_n_step.
@@ -1078,7 +1010,7 @@ Qed.
 End AtStage.
 
 Lemma rk2_error_radius_spec :
-  let C := rk2_error_radius (f_t 0 x_0) in
+  let C := rk2_error_radius in
   0 <= C /\ error_bound x C.
 Proof.
 split.
@@ -1094,7 +1026,7 @@ split.
     * apply: ltW.
       exact: L_positive.
 - move=> h n hpos endT domains.
-  change (E_n h n <= rk2_error_radius ft_initial * h ^+ 2).
+  change (E_n h n <= rk2_error_radius * h ^+ 2).
   rewrite /rk2_error_radius.
   apply: E_n_exp_bound.
   + exact: hpos.
@@ -1103,7 +1035,7 @@ split.
   + exact: endT.
   + exact: E_n_initial.
   + move=> i hin.
-    have [hX hK2] : X_n f x_0 h i \in f_domain_x /\ K_2_in_domain h (t_n h i) (X_n f x_0 h i).
+    have [hX hK2] : X_n h i \in f_domain_x /\ K_2_in_domain h (t_n h i) (X_n h i).
     * apply: domains.
       exact: hin.
     have grid_le : t_n h i.+1 <= t_n h n.
@@ -1132,19 +1064,13 @@ case: (ode_solution_exists problem) => x solution.
 exists x.
 - exact: solution.
 - move: solution => [x_initial [x_ode solution_in_f_domain_x]].
-  have [C_ge0 C_bound] : let C := rk2_error_radius ft_initial in
+  have [C_ge0 C_bound] : let C := rk2_error_radius in
       0 <= C /\ error_bound x C.
   + apply: rk2_error_radius_spec.
     * exact: x_initial.
-    * move=> t ht.
-      apply: x_ode.
-      apply: integration_interval_in_ode_interval.
-      exact: ht.
-    * move=> t ht.
-      apply: solution_in_f_domain_x.
-      apply: integration_interval_in_ode_interval.
-      exact: ht.
-  exists (rk2_error_radius ft_initial).
+    * exact: x_ode.
+    * exact: solution_in_f_domain_x.
+  exists rk2_error_radius.
   + exact: C_ge0.
   + exact: C_bound.
 Qed.
