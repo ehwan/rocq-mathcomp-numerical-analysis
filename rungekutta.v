@@ -335,21 +335,6 @@ apply: le_trans.
       by rewrite ler_pM2r //.
 Qed.
 
-Local Lemma rk2_taylor_bound (g : R -> R) (n : nat) (a y M : R)
-    (I : interval R) :
-  a \in I -> y \in I ->
-  (forall k : nat, (k <= n)%N -> {in I, forall s : R, derivable (g^`(k)) s 1}) ->
-  {in I, forall s : R, `|g^`(n.+1) s| <= M} ->
-  `|g y - taylor_sum g n a y| <= M / n.+1`!%:R * `|y - a| ^+ n.+1.
-Proof.
-move=> a_in y_in dg bound.
-apply: taylor_expansion_bound.
-- exact: a_in.
-- exact: dg.
-- exact: y_in.
-- exact: bound.
-Qed.
-
 (* Stability of Phi in the state variable. *)
 Let Phi_constant : R := M_fx + T / 2 * (M_ftx + M_fx ^+ 2 + M_f * M_fxx).
 
@@ -577,12 +562,12 @@ Local Lemma lipschitz_of_derivative_bound_on_interval (g : R -> R) (M : R)
 Proof.
 move=> dg bg x1 x2 h1 h2.
 have rem : `|g x1 - taylor_sum g 0 x2 x1| <= M / 1 * `|x1 - x2| ^+ 1.
-- apply: rk2_taylor_bound.
+- apply: taylor_expansion_bound.
   + exact: h2.
-  + exact: h1.
   + move=> k.
     rewrite leqn0 => /eqP ->.
     exact: dg.
+  + exact: h1.
   + exact: bg.
 by rewrite taylor_sum0 divr1 expr1 in rem.
 Qed.
@@ -898,14 +883,14 @@ rewrite -/dq -/dx -/w in hw.
 pose time_slice := fun s : R => f s w.
 have et : `|time_slice (t + dt) - taylor_sum time_slice 1 t (t + dt)| <=
     M_ftt / 2 * `|t + dt - t| ^+ 2.
-- apply: rk2_taylor_bound.
+- apply: taylor_expansion_bound.
   + exact: step_start_in_f_domain_t.
-  + exact: hend.
   + move=> k hk s hs.
     apply: f_derivable_in_t.
     * exact: hs.
     * exact: hw.
     * exact: hk.
+  + exact: hend.
   + move=> s hs.
     apply: rk2_f_tt_bound.
     * exact: hs.
@@ -916,14 +901,14 @@ rewrite addrAC subrr add0r in et.
 have dw : w - X = dx.
 - by rewrite /w addrAC subrr add0r.
 have ex : `|f t w - taylor_sum (f t) 1 X w| <= M_fxx / 2 * `|w - X| ^+ 2.
-- apply: rk2_taylor_bound.
+- apply: taylor_expansion_bound.
   + exact: hX.
-  + exact: hw.
   + move=> k hk y hy.
     apply: f_derivable_in_x.
     * exact: step_start_in_f_domain_t.
     * exact: hy.
     * exact: hk.
+  + exact: hw.
   + apply: rk2_f_xx_bound.
     exact: step_start_in_f_domain_t.
 rewrite taylor_linear in ex.
