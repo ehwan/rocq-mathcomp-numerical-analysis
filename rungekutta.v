@@ -76,25 +76,26 @@ Local Definition partial_t (g : R -> R -> R) (t y : R) : R :=
 Local Definition partial_x (g : R -> R -> R) (t y : R) : R :=
   (g t)^`(1) y.
 
-Definition has_partials_on_f_domain (g gt gx : R -> R -> R) : Prop :=
-  {in f_domain_t, forall t : R, {in f_domain_x, forall y : R,
-    is_diff (t, y) (fun z : R * R => g z.1 z.2)
-      (fun dz : R * R => gt t y * dz.1 + gx t y * dz.2)}}.
-
-Definition bounded_on_f_domain (g : R -> R -> R) (M : R) : Prop :=
-  {in f_domain_t, forall t : R, {in f_domain_x, forall y : R, `|g t y| <= M}}.
-
 Local Abbreviation f_t := (partial_t f).
 Local Abbreviation f_x := (partial_x f).
 Local Abbreviation f_tt := (partial_t f_t).
 Local Abbreviation f_tx := (partial_x f_t).
 Local Abbreviation f_xx := (partial_x f_x).
 
+Definition has_differential_on_f_domain (g g_t g_x : R -> R -> R) : Prop :=
+  {in f_domain_t, forall t : R, {in f_domain_x, forall y : R,
+    is_diff (t, y) (fun z : R * R => g z.1 z.2)
+      (fun dz : R * R => g_t t y * dz.1 + g_x t y * dz.2)}}.
+
+Definition norm_bounded_on_rectangle (I_t I_x : interval R)
+    (g : R -> R -> R) (M : R) : Prop :=
+  {in I_t, forall t : R, {in I_x, forall y : R, `|g t y| <= M}}.
+
 Record rk2_regularity := {
-  rk2_f_diff : has_partials_on_f_domain f f_t f_x;
+  rk2_f_diff : has_differential_on_f_domain f f_t f_x;
   (* The two mixed partials agree on the rectangle. *)
-  rk2_f_t_diff : has_partials_on_f_domain f_t f_tt f_tx;
-  rk2_f_x_diff : has_partials_on_f_domain f_x f_tx f_xx;
+  rk2_f_t_diff : has_differential_on_f_domain f_t f_tt f_tx;
+  rk2_f_x_diff : has_differential_on_f_domain f_x f_tx f_xx;
 
   rk2_M_f : R;
   rk2_M_ft : R;
@@ -102,13 +103,12 @@ Record rk2_regularity := {
   rk2_M_ftt : R;
   rk2_M_ftx : R;
   rk2_M_fxx : R;
-  rk2_f_bound : bounded_on_f_domain f rk2_M_f;
-  rk2_f_t_bound : {in ode_interval problem, forall t : R,
-    {in f_domain_x, forall y : R, `|f_t t y| <= rk2_M_ft}};
-  rk2_f_x_bound : bounded_on_f_domain f_x rk2_M_fx;
-  rk2_f_tt_bound : bounded_on_f_domain f_tt rk2_M_ftt;
-  rk2_f_tx_bound : bounded_on_f_domain f_tx rk2_M_ftx;
-  rk2_f_xx_bound : bounded_on_f_domain f_xx rk2_M_fxx
+  rk2_f_bound : norm_bounded_on_rectangle f_domain_t f_domain_x f rk2_M_f;
+  rk2_f_t_bound : norm_bounded_on_rectangle (ode_interval problem) f_domain_x f_t rk2_M_ft;
+  rk2_f_x_bound : norm_bounded_on_rectangle f_domain_t f_domain_x f_x rk2_M_fx;
+  rk2_f_tt_bound : norm_bounded_on_rectangle f_domain_t f_domain_x f_tt rk2_M_ftt;
+  rk2_f_tx_bound : norm_bounded_on_rectangle f_domain_t f_domain_x f_tx rk2_M_ftx;
+  rk2_f_xx_bound : norm_bounded_on_rectangle f_domain_t f_domain_x f_xx rk2_M_fxx
 }.
 
 Context (regularity : rk2_regularity).
@@ -118,6 +118,96 @@ Local Abbreviation M_fx := (rk2_M_fx regularity).
 Local Abbreviation M_ftt := (rk2_M_ftt regularity).
 Local Abbreviation M_ftx := (rk2_M_ftx regularity).
 Local Abbreviation M_fxx := (rk2_M_fxx regularity).
+
+(* For a composition, is_diff_comp supplies du by the chain rule. *)
+Local Lemma is_derive_of_diff (s : R) (u du : R -> R) (v : R) :
+  is_diff s u du -> du 1 = v -> is_derive s 1 u v.
+Proof.
+move=> [du_exists duE] <-.
+apply: DeriveDef.
+- apply: diff_derivable.
+  exact: du_exists.
+- by rewrite deriveE // duE.
+Qed.
+
+Section CoordinateLines.
+
+Context (t y : R).
+Context (g : R -> R -> R) (g_t g_x : R).
+Let dg (dz : R * R) : R := g_t * dz.1 + g_x * dz.2.
+Hypothesis g_diff : is_diff (t, y) (fun z : R * R => g z.1 z.2) dg.
+
+Local Lemma is_derive_in_t_of_diff : is_derive t 1 (fun s => g s y) g_t.
+Proof.
+change (is_derive t 1 ((fun z : R * R => g z.1 z.2) \o (fun s => (s, y))) g_t).
+apply: is_derive_of_diff.
+change (dg (1, 0) = g_t).
+by rewrite /dg /= mulr1 mulr0 addr0.
+Qed.
+
+Local Lemma is_derive_in_x_of_diff : is_derive y 1 (g t) g_x.
+Proof.
+change (is_derive y 1 ((fun z : R * R => g z.1 z.2) \o (fun s => (t, s))) g_x).
+apply: is_derive_of_diff.
+change (dg (0, 1) = g_x).
+by rewrite /dg /= mulr0 mulr1 add0r.
+Qed.
+
+End CoordinateLines.
+
+Section PartialDerivatives.
+
+Context (t y : R) (ht : t \in f_domain_t) (hy : y \in f_domain_x).
+
+Local Lemma f_is_derive_in_t : is_derive t 1 (fun s => f s y) (f_t t y).
+Proof.
+apply: is_derive_in_t_of_diff.
+apply: (rk2_f_diff regularity).
+- exact: ht.
+- exact: hy.
+Qed.
+
+Local Lemma f_is_derive_in_x : is_derive y 1 (f t) (f_x t y).
+Proof.
+apply: is_derive_in_x_of_diff.
+apply: (rk2_f_diff regularity).
+- exact: ht.
+- exact: hy.
+Qed.
+
+Local Lemma f_t_is_derive_in_t : is_derive t 1 (fun s => f_t s y) (f_tt t y).
+Proof.
+apply: is_derive_in_t_of_diff.
+apply: (rk2_f_t_diff regularity).
+- exact: ht.
+- exact: hy.
+Qed.
+
+Local Lemma f_t_is_derive_in_x : is_derive y 1 (f_t t) (f_tx t y).
+Proof.
+apply: is_derive_in_x_of_diff.
+apply: (rk2_f_t_diff regularity).
+- exact: ht.
+- exact: hy.
+Qed.
+
+Local Lemma f_x_is_derive_in_t : is_derive t 1 (fun s => f_x s y) (f_tx t y).
+Proof.
+apply: is_derive_in_t_of_diff.
+apply: (rk2_f_x_diff regularity).
+- exact: ht.
+- exact: hy.
+Qed.
+
+Local Lemma f_x_is_derive_in_x : is_derive y 1 (f_x t) (f_xx t y).
+Proof.
+apply: is_derive_in_x_of_diff.
+apply: (rk2_f_x_diff regularity).
+- exact: ht.
+- exact: hy.
+Qed.
+
+End PartialDerivatives.
 
 Local Definition K_2_in_domain (h t_n X_n : R) : Prop :=
   t_n + p * h \in f_domain_t /\ X_n + q * h * K_1 t_n X_n \in f_domain_x.
@@ -265,78 +355,6 @@ Let Phi_constant : R := M_fx + T / 2 * (M_ftx + M_fx ^+ 2 + M_f * M_fxx).
 
 Let L : R := `|Phi_constant|.
 
-Section CoordinateLines.
-
-Context (g g_t g_x : R -> R -> R) (g_diff : has_partials_on_f_domain g g_t g_x).
-Context (t y : R) (ht : t \in f_domain_t) (hy : y \in f_domain_x).
-
-Local Lemma differentiable_of_partials :
-  differentiable (fun z : R * R => g z.1 z.2) (t, y).
-Proof.
-have [dg _] : is_diff (t, y) (fun z : R * R => g z.1 z.2)
-    (fun dz : R * R => g_t t y * dz.1 + g_x t y * dz.2).
-- apply: g_diff.
-  + exact: ht.
-  + exact: hy.
-exact: dg.
-Qed.
-
-Local Lemma derivable_in_x_of_partials : derivable (g t) y 1.
-Proof.
-change (derivable ((fun z : R * R => g z.1 z.2) \o (fun r : R => (t, r))) y 1).
-apply: diff_derivable.
-apply: differentiable_comp.
-- exact: ex_diff.
-- exact: differentiable_of_partials.
-Qed.
-
-Local Lemma derivable_in_t_of_partials : derivable (fun r => g r y) t 1.
-Proof.
-change (derivable ((fun z : R * R => g z.1 z.2) \o (fun r : R => (r, y))) t 1).
-apply: diff_derivable.
-apply: differentiable_comp.
-- exact: ex_diff.
-- exact: differentiable_of_partials.
-Qed.
-
-End CoordinateLines.
-
-Local Lemma f_derivable_in_x (t y : R) (k : nat) :
-  t \in f_domain_t -> y \in f_domain_x -> (k <= 1)%N ->
-  derivable (f t)^`(k) y 1.
-Proof.
-move=> ht hy.
-case: k => [|[|k]] // _.
-- change (derivable (f t) y 1).
-  apply: derivable_in_x_of_partials.
-  + exact: (rk2_f_diff regularity).
-  + exact: ht.
-  + exact: hy.
-- change (derivable (f_x t) y 1).
-  apply: derivable_in_x_of_partials.
-  + exact: (rk2_f_x_diff regularity).
-  + exact: ht.
-  + exact: hy.
-Qed.
-
-Local Lemma f_derivable_in_t (s y : R) (k : nat) :
-  s \in f_domain_t -> y \in f_domain_x -> (k <= 1)%N ->
-  derivable (fun r => f r y)^`(k) s 1.
-Proof.
-move=> hs hy.
-case: k => [|[|k]] // _.
-- change (derivable (fun r => f r y) s 1).
-  apply: derivable_in_t_of_partials.
-  + exact: (rk2_f_diff regularity).
-  + exact: hs.
-  + exact: hy.
-- change (derivable (fun r => f_t r y) s 1).
-  apply: derivable_in_t_of_partials.
-  + exact: (rk2_f_t_diff regularity).
-  + exact: hs.
-  + exact: hy.
-Qed.
-
 (* Derivatives of the exact solution and its Taylor remainder. *)
 Let M_dft : R := M_ftt + M_ftx * M_f.
 Let M_x2 : R := M_ft + M_f * M_fx.
@@ -373,10 +391,12 @@ Qed.
 
 Local Notation "'along' g" := (fun s : R => g s (x s)) (at level 10).
 
-Local Lemma derivative_along_solution (t : R) (g g_t g_x : R -> R -> R) :
-  t \in ode_interval problem -> has_partials_on_f_domain g g_t g_x ->
+Local Lemma derivative_along_solution (t : R) (g : R -> R -> R) (g_t g_x : R) :
+  t \in ode_interval problem ->
+  is_diff (t, x t) (fun z : R * R => g z.1 z.2)
+    (fun dz : R * R => g_t * dz.1 + g_x * dz.2) ->
   is_derive t 1 (along g)
-    (g_t t (x t) + g_x t (x t) * f t (x t)).
+    (g_t + g_x * f t (x t)).
 Proof.
 move=> ht g_diff.
 have [dx dxE] : is_derive t 1 x (f t (x t)).
@@ -387,22 +407,10 @@ have dx' : is_diff t x (fun h => h * f t (x t)).
   + apply/derivable1_diffP.
     exact: dx.
   + by rewrite deriv1E // derive1E dxE.
-pose curve := fun s : R => (s, x s).
-pose tangent := fun h : R => (h, h * f t (x t)).
-pose dg := fun dz : R * R => g_t t (x t) * dz.1 + g_x t (x t) * dz.2.
-have [dcomp dcompE] : is_diff t ((fun z : R * R => g z.1 z.2) \o curve) (dg \o tangent).
-- apply: is_diff_comp.
-  apply: g_diff.
-  + apply: ode_interval_in_domain_t.
-    exact: ht.
-  + apply: (ode_solution_in_domain solution).
-    exact: ht.
-apply: DeriveDef.
-- apply: diff_derivable.
-  exact: dcomp.
-- rewrite deriveE // dcompE.
-  rewrite /dg /tangent /=.
-  by ring.
+change (is_derive t 1 ((fun z : R * R => g z.1 z.2) \o (fun s => (s, x s)))
+  (g_t + g_x * f t (x t))).
+apply: is_derive_of_diff.
+by rewrite /= mulr1 mul1r.
 Qed.
 
 Local Lemma f_solution_derivative (t : R) : t \in ode_interval problem ->
@@ -412,7 +420,11 @@ Proof.
 move=> ht.
 apply: derivative_along_solution.
 - exact: ht.
-- exact: (rk2_f_diff regularity).
+- apply: (rk2_f_diff regularity).
+  + apply: ode_interval_in_domain_t.
+    exact: ht.
+  + apply: (ode_solution_in_domain solution).
+    exact: ht.
 Qed.
 
 Local Lemma f_t_solution_derivative (t : R) : t \in ode_interval problem ->
@@ -422,7 +434,11 @@ Proof.
 move=> ht.
 apply: derivative_along_solution.
 - exact: ht.
-- exact: (rk2_f_t_diff regularity).
+- apply: (rk2_f_t_diff regularity).
+  + apply: ode_interval_in_domain_t.
+    exact: ht.
+  + apply: (ode_solution_in_domain solution).
+    exact: ht.
 Qed.
 
 Local Lemma f_x_solution_derivative (t : R) : t \in ode_interval problem ->
@@ -432,7 +448,11 @@ Proof.
 move=> ht.
 apply: derivative_along_solution.
 - exact: ht.
-- exact: (rk2_f_x_diff regularity).
+- apply: (rk2_f_x_diff regularity).
+  + apply: ode_interval_in_domain_t.
+    exact: ht.
+  + apply: (ode_solution_in_domain solution).
+    exact: ht.
 Qed.
 
 Let acceleration (t : R) : R := f_t t (x t) + f t (x t) * f_x t (x t).
@@ -574,8 +594,7 @@ Proof.
 move=> ht hx hx2.
 apply: lipschitz_of_derivative_bound_on_interval.
 - move=> y hy.
-  apply: derivable_in_x_of_partials.
-  + exact: (rk2_f_diff regularity).
+  apply/ex_derive/f_is_derive_in_x.
   + exact: ht.
   + exact: hy.
 - apply: rk2_f_x_bound.
@@ -591,8 +610,7 @@ Proof.
 move=> ht hx hx2.
 apply: lipschitz_of_derivative_bound_on_interval.
 - move=> y hy.
-  apply: derivable_in_x_of_partials.
-  + exact: (rk2_f_t_diff regularity).
+  apply/ex_derive/f_t_is_derive_in_x.
   + exact: ht.
   + exact: hy.
 - apply: rk2_f_tx_bound.
@@ -608,8 +626,7 @@ Proof.
 move=> ht hx hx2.
 apply: lipschitz_of_derivative_bound_on_interval.
 - move=> y hy.
-  apply: derivable_in_x_of_partials.
-  + exact: (rk2_f_x_diff regularity).
+  apply/ex_derive/f_x_is_derive_in_x.
   + exact: ht.
   + exact: hy.
 - apply: rk2_f_xx_bound.
@@ -838,6 +855,34 @@ Qed.
 Let X : R := X_n h n.
 Context (hX : X \in f_domain_x).
 Context (hK2 : K_2_in_domain h t X).
+
+Local Lemma f_derivable_in_t (s y : R) (k : nat) :
+  s \in f_domain_t -> y \in f_domain_x -> (k <= 1)%N ->
+  derivable (fun r => f r y)^`(k) s 1.
+Proof.
+move=> hs hy.
+case: k => [|[|k]] // _.
+- apply/ex_derive/f_is_derive_in_t.
+  + exact: hs.
+  + exact: hy.
+- apply/ex_derive/f_t_is_derive_in_t.
+  + exact: hs.
+  + exact: hy.
+Qed.
+
+Local Lemma f_derivable_in_x (s y : R) (k : nat) :
+  s \in f_domain_t -> y \in f_domain_x -> (k <= 1)%N ->
+  derivable (f s)^`(k) y 1.
+Proof.
+move=> hs hy.
+case: k => [|[|k]] // _.
+- apply/ex_derive/f_is_derive_in_x.
+  + exact: hs.
+  + exact: hy.
+- apply/ex_derive/f_x_is_derive_in_x.
+  + exact: hs.
+  + exact: hy.
+Qed.
 
 (* Taylor-expand K_2 in time, then in the state, with K_1 fixed. *)
 Local Lemma K_2_taylor_remainder :
