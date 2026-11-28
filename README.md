@@ -49,9 +49,9 @@ $a, x \in I$ for some interval $I$.
 
 ## Scalar initial value problem · [ode.v](ode.v)
 
-Fix intervals $I, D_t, D_x$ with $0 \in I \subseteq D_t$, an initial value $x_0 \in \mathbb{R}$, and a function $f$ continuous on $D_t \times D_x$.
+Fix intervals $I, D_t, D_x$ with $0 \in I \subseteq D_t$, an initial value $x_0 \in D_x$, and a function $f \colon \mathbb{R}^2 \to \mathbb{R}$.
 
-`ode_solution_exists` · Proof admitted.
+`ode_solution_exists` assumes that every such problem has a solution on $I$ (`Admitted`).
 
 ```math
 \exists\, x \colon \mathbb{R} \to \mathbb{R}, \qquad

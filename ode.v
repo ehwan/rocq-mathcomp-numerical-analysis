@@ -12,19 +12,18 @@ Local Open Scope classical_set_scope.
 Section ODE.
 Context (R : realType).
 
-(* Scalar initial value problem with f = ode_f continuous on ode_f_domain_t × ode_f_domain_x.
+(* Scalar initial value problem with f = ode_f.
      x'(t) = f(t, x(t)),   x(t) ∈ ode_f_domain_x    for t ∈ ode_interval
-     x(0)  = ode_x_0,      0 ∈ ode_interval ⊆ ode_f_domain_t *)
+     x(0)  = ode_x_0 ∈ ode_f_domain_x,   0 ∈ ode_interval ⊆ ode_f_domain_t *)
 Record ode := {
   ode_f : R -> R -> R;
   ode_f_domain_t : interval R;
   ode_f_domain_x : interval R;
   ode_interval : interval R;
   ode_x_0 : R;
+  ode_x_0_in_domain : ode_x_0 \in ode_f_domain_x;
   ode_zero_in_interval : 0 \in ode_interval;
-  ode_interval_in_domain_t : {subset ode_interval <= ode_f_domain_t};
-  ode_continuous : {within [set` ode_f_domain_t] `*` [set` ode_f_domain_x],
-    continuous (fun z : R * R => ode_f z.1 z.2)}
+  ode_interval_in_domain_t : {subset ode_interval <= ode_f_domain_t}
 }.
 
 Context (problem : ode).

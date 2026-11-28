@@ -353,8 +353,8 @@ Definition rk2_error_radius : R :=
 Local Abbreviation error_bound x C :=
   (forall (h : R) (n : nat),
     0 < h -> n%:R * h <= T ->
+    (forall i : nat, (0 < i < n)%N -> X_n h i \in f_domain_x) ->
     (forall i : nat, (i < n)%N ->
-      X_n h i \in f_domain_x /\
       i%:R * h + p * h \in f_domain_t /\
       X_n h i + q * h * f (i%:R * h) (X_n h i) \in f_domain_x) ->
     `|x (n%:R * h) - X_n h n| <= C * h ^+ 2).
@@ -1045,7 +1045,7 @@ split.
             exact: T_pos.
       -- exact: normr_ge0.
   + exact: normr_ge0.
-- move=> h n hpos endT domains.
+- move=> h n hpos endT states stages.
   change (E_n h n <= rk2_error_radius * h ^+ 2).
   rewrite /rk2_error_radius.
   apply: E_n_exp_bound.
@@ -1055,9 +1055,11 @@ split.
   + exact: endT.
   + exact: E_n_initial.
   + move=> i hin.
-    have [hX hK2] : X_n h i \in f_domain_x /\ K_2_in_domain h (t_n h i) (X_n h i).
-    * apply: domains.
-      exact: hin.
+    have hX : X_n h i \in f_domain_x.
+    * case: i hin => [|i] hin.
+      -- exact: ode_x_0_in_domain.
+      -- apply: states.
+         by rewrite ltn0Sn hin.
     have grid_le : t_n h i.+1 <= t_n h n.
     * rewrite /t_n ler_pM2r //.
       by rewrite ler_nat.
@@ -1068,7 +1070,8 @@ split.
       -- exact: grid_le.
       -- exact: endT.
     * exact: hX.
-    * exact: hK2.
+    * apply: stages.
+      exact: hin.
 Qed.
 
 End ErrorForSolution.
