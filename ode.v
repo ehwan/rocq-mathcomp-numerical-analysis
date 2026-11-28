@@ -29,11 +29,15 @@ Record ode := {
 
 Context (problem : ode).
 
-Lemma ode_solution_exists :
-  exists x : R -> R,
-    x 0 = ode_x_0 problem /\
-    {in ode_interval problem, forall t : R, is_derive t 1 x (ode_f problem t (x t))} /\
-    {in ode_interval problem, forall t : R, x t \in ode_f_domain_x problem}.
+Record ode_solution (x : R -> R) : Prop := {
+  ode_solution_initial : x 0 = ode_x_0 problem;
+  ode_solution_derivative : {in ode_interval problem, forall t : R,
+    is_derive t 1 x (ode_f problem t (x t))};
+  ode_solution_in_domain : {in ode_interval problem, forall t : R,
+    x t \in ode_f_domain_x problem}
+}.
+
+Lemma ode_solution_exists : exists x : R -> R, ode_solution x.
 Proof.
 Admitted.
 

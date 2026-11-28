@@ -344,15 +344,13 @@ Local Abbreviation error_bound x C :=
 (* Prove the estimate for any witness before applying the existence lemma. *)
 Section ErrorForSolution.
 Variable x : R -> R.
-Hypothesis x_initial : x 0 = x_0.
-Hypothesis x_ode : {in ode_interval problem, forall t : R, is_derive t 1 x (f t (x t))}.
-Hypothesis solution_in_f_domain_x : {in ode_interval problem, forall t : R, x t \in f_domain_x}.
+Hypothesis solution : ode_solution problem x.
 Local Definition E_n (h : R) (n : nat) : R := `|x (t_n h n) - X_n h n|.
 
 Local Lemma E_n_initial (h : R) : E_n h 0%N = 0.
 Proof.
 rewrite /E_n /t_n mul0r /=.
-by rewrite x_initial subrr normr0.
+by rewrite (ode_solution_initial solution) subrr normr0.
 Qed.
 
 Local Notation "'along' g" := (fun s : R => g s (x s)) (at level 10).
@@ -364,7 +362,7 @@ Local Lemma derivative_along_solution (t : R) (g g_t g_x : R -> R -> R) :
 Proof.
 move=> ht g_diff.
 have [dx dxE] : is_derive t 1 x (f t (x t)).
-- apply: x_ode.
+- apply: (ode_solution_derivative solution).
   exact: ht.
 have dx' : is_diff t x (fun h => h * f t (x t)).
 - apply: DiffDef.
@@ -379,7 +377,7 @@ have [dcomp dcompE] : is_diff t ((fun z : R * R => g z.1 z.2) \o curve) (dg \o t
   apply: g_diff.
   + apply: ode_interval_in_domain_t.
     exact: ht.
-  + apply: solution_in_f_domain_x.
+  + apply: (ode_solution_in_domain solution).
     exact: ht.
 apply: DeriveDef.
 - apply: diff_derivable.
@@ -452,7 +450,7 @@ have htf : t \in f_domain_t.
 - apply: ode_interval_in_domain_t.
   exact: ht.
 have hx : x t \in f_domain_x.
-- apply: solution_in_f_domain_x.
+- apply: (ode_solution_in_domain solution).
   exact: ht.
 apply: norm_sum_bound.
 - apply: rk2_f_tt_bound.
@@ -474,7 +472,7 @@ have htf : t \in f_domain_t.
 - apply: ode_interval_in_domain_t.
   exact: ht.
 have hx : x t \in f_domain_x.
-- apply: solution_in_f_domain_x.
+- apply: (ode_solution_in_domain solution).
   exact: ht.
 rewrite /acceleration.
 apply: norm_sum_bound.
@@ -497,7 +495,7 @@ have htf : t \in f_domain_t.
 - apply: ode_interval_in_domain_t.
   exact: ht.
 have hx : x t \in f_domain_x.
-- apply: solution_in_f_domain_x.
+- apply: (ode_solution_in_domain solution).
   exact: ht.
 have bf : `|f t (x t)| <= M_f.
 - apply: rk2_f_bound.
@@ -758,7 +756,7 @@ have dpoly (s : R) : s \in ode_interval problem ->
 - move=> hs.
   rewrite /poly.
   apply: quadratic_center_derivative.
-  + apply: x_ode.
+  + apply: (ode_solution_derivative solution).
     exact: hs.
   + rewrite /acceleration [f s (x s) * f_x s (x s)]mulrC.
     apply: f_solution_derivative.
@@ -981,7 +979,7 @@ have /ler_normlP [phi_lo phi_hi] :
   + move: step_time_ge0 endT.
     by lra.
   + exact: step_start_in_f_domain_t.
-  + apply: solution_in_f_domain_x.
+  + apply: (ode_solution_in_domain solution).
     exact: step_start_in_interval.
   + exact: hX.
 have /ler_normlP [error_lo error_hi] : `|x t - X| <= `|x t - X|.
@@ -1054,22 +1052,16 @@ Qed.
 End ErrorForSolution.
 
 Lemma rk2_global_error :
-  exists2 x : R -> R,
-    (x 0 = x_0 /\
-    {in ode_interval problem, forall t : R, is_derive t 1 x (f t (x t))} /\
-    {in ode_interval problem, forall t : R, x t \in f_domain_x}) &
+  exists2 x : R -> R, ode_solution problem x &
     exists2 C : R, 0 <= C & error_bound x C.
 Proof.
 case: (ode_solution_exists problem) => x solution.
 exists x.
 - exact: solution.
-- move: solution => [x_initial [x_ode solution_in_f_domain_x]].
-  have [C_ge0 C_bound] : let C := rk2_error_radius in
+- have [C_ge0 C_bound] : let C := rk2_error_radius in
       0 <= C /\ error_bound x C.
   + apply: rk2_error_radius_spec.
-    * exact: x_initial.
-    * exact: x_ode.
-    * exact: solution_in_f_domain_x.
+    exact: solution.
   exists rk2_error_radius.
   + exact: C_ge0.
   + exact: C_bound.
