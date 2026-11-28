@@ -1,6 +1,6 @@
 From mathcomp Require Import boot order ssralg ssrnum interval.
 From mathcomp Require Import classical_sets functions reals filter.
-From mathcomp Require Import topology normedtype derive sequences exp.
+From mathcomp Require Import topology normedtype derive realfun sequences exp.
 
 Require Export ode.
 Require Import norm_bounds taylor_poly taylor_expansion.
@@ -177,13 +177,45 @@ apply: ler_wpM2r.
   + exact: expR_ge1Dx.
 Qed.
 
+(* Accumulation over [0,T], including the case L = 0. *)
+Local Definition rk2_growth_factor (L : R) : R :=
+  if L == 0 then T else (expR (L * T) - 1) / L.
+
 Local Lemma E_n_exp_bound (E : nat -> R) (h L K : R) (n : nat) :
-  0 < h -> 0 < L -> 0 <= K -> n%:R * h <= T ->
+  0 < h -> 0 <= L -> 0 <= K -> n%:R * h <= T ->
   E 0%N = 0 ->
   (forall i : nat, (i < n)%N -> E i.+1 <= (1 + h * L) * E i + K * h ^+ 3) ->
-  E n <= (expR (L * T) - 1) * (K / L) * h ^+ 2.
+  E n <= rk2_growth_factor L * K * h ^+ 2.
 Proof.
-move=> hpos Lpos K0 endT initial recurrence.
+move=> hpos L0 K0 endT initial recurrence.
+rewrite /rk2_growth_factor.
+case: eqP => [Lzero | Lnz].
+- have linear : E n <= n%:R * h * K * h ^+ 2.
+  + elim: n recurrence {endT} => [|i IH] recurrence.
+    * by rewrite initial mul0r !mul0r.
+    * have prev : E i <= i%:R * h * K * h ^+ 2.
+      -- apply: IH.
+         move=> j hj.
+         apply: recurrence.
+         apply: leqW.
+         exact: hj.
+      have step : E i.+1 <= (1 + h * L) * E i + K * h ^+ 3.
+      -- apply: recurrence.
+         exact: ltnSn.
+      rewrite Lzero mulr0 addr0 mul1r in step.
+      rewrite -nat1r.
+      by nra.
+  apply: le_trans.
+  + exact: linear.
+  + apply: ler_wpM2r.
+    * exact: sqr_ge0.
+    * apply: ler_wpM2r.
+      -- exact: K0.
+      -- exact: endT.
+have Lpos : 0 < L.
+- by lra.
+rewrite (_ : (expR (L * T) - 1) / L * K = (expR (L * T) - 1) * (K / L)).
+- by ring.
 pose B := (K / L) * h ^+ 2.
 have B0 : 0 <= B.
 - apply: mulr_ge0.
@@ -218,34 +250,20 @@ Local Lemma rk2_taylor_bound (g : R -> R) (n : nat) (a y M : R)
   a \in I -> y \in I ->
   (forall k : nat, (k <= n)%N -> {in I, forall s : R, derivable (g^`(k)) s 1}) ->
   {in I, forall s : R, `|g^`(n.+1) s| <= M} ->
-  `|g y - taylor_sum g n a y| <= M * `|y - a| ^+ n.+1.
+  `|g y - taylor_sum g n a y| <= M / n.+1`!%:R * `|y - a| ^+ n.+1.
 Proof.
 move=> a_in y_in dg bound.
-have rem : `|g y - taylor_sum g n a y| <= M / n.+1`!%:R * `|y - a| ^+ n.+1.
-- apply: taylor_expansion_bound.
-  + exact: a_in.
-  + exact: dg.
-  + exact: y_in.
-  + exact: bound.
-apply: le_trans.
-- exact: rem.
-- apply: ler_wpM2r.
-  + apply: exprn_ge0.
-    exact: normr_ge0.
-  + rewrite ler_pdivrMr ?ltr0n ?fact_gt0 //.
-    have fact_ge1 : 1 <= n.+1`!%:R :> R.
-    * by rewrite ler1n fact_gt0.
-    have M_ge0 : 0 <= M.
-    * apply: norm_bound_ge0.
-      apply: bound.
-      exact: a_in.
-    by nra.
+apply: taylor_expansion_bound.
+- exact: a_in.
+- exact: dg.
+- exact: y_in.
+- exact: bound.
 Qed.
 
 (* Stability of Phi in the state variable. *)
 Let Phi_constant : R := M_fx + T / 2 * (M_ftx + M_fx ^+ 2 + M_f * M_fxx).
 
-Let L : R := 1 + `|Phi_constant|.
+Let L : R := `|Phi_constant|.
 
 Section CoordinateLines.
 
@@ -325,12 +343,12 @@ Let M_x2 : R := M_ft + M_f * M_fx.
 Let M_3 : R := M_dft + (M_f * (M_ftx + M_fxx * M_f) + M_fx * M_x2).
 
 Let M_K2 : R :=
-  M_ftt * p ^+ 2 + M_fxx * M_f ^+ 2 * q ^+ 2 + M_ftx * M_f * (`|q| * `|p|).
+  M_ftt / 2 * p ^+ 2 + M_fxx / 2 * M_f ^+ 2 * q ^+ 2 + M_ftx * M_f * (`|q| * `|p|).
 
-Let K : R := `|M_3 + `|beta| * M_K2|.
+Let K : R := `|M_3 / 6 + `|beta| * M_K2|.
 
 Definition rk2_error_radius : R :=
-  (expR (L * T) - 1) * (K / L).
+  rk2_growth_factor L * K.
 
 Local Abbreviation error_bound x C :=
   (forall (h : R) (n : nat),
@@ -538,13 +556,15 @@ Local Lemma lipschitz_of_derivative_bound_on_interval (g : R -> R) (M : R)
   {in I &, forall x1 x2 : R, `|g x1 - g x2| <= M * `|x1 - x2|}.
 Proof.
 move=> dg bg x1 x2 h1 h2.
-have rem : `|g x1 - taylor_sum g 0 x2 x1| <= M * `|x1 - x2| ^+ 1.
+have rem : `|g x1 - taylor_sum g 0 x2 x1| <= M / 1 * `|x1 - x2| ^+ 1.
 - apply: rk2_taylor_bound.
   + exact: h2.
   + exact: h1.
-  + by case=> [|k].
+  + move=> k.
+    rewrite leqn0 => /eqP ->.
+    exact: dg.
   + exact: bg.
-by rewrite taylor_sum0 expr1 in rem.
+by rewrite taylor_sum0 divr1 expr1 in rem.
 Qed.
 
 Local Lemma f_lipschitz (t x1 x2 : R) :
@@ -596,14 +616,6 @@ apply: lipschitz_of_derivative_bound_on_interval.
   exact: ht.
 - exact: hx.
 - exact: hx2.
-Qed.
-
-Local Lemma L_positive : 0 < L.
-Proof.
-rewrite /L.
-have bound : 0 <= `|Phi_constant|.
-- exact: normr_ge0.
-by lra.
 Qed.
 
 Local Lemma Phi_lipschitz (h t x1 x2 : R) :
@@ -680,10 +692,7 @@ apply: le_trans.
   have enlarge : Phi_constant * `|x1 - x2| <= L * `|x1 - x2|.
   + apply: ler_wpM2r.
     * exact: normr_ge0.
-    * rewrite /L.
-      have phi_le : Phi_constant <= `|Phi_constant|.
-      -- exact: ler_norm.
-      by lra.
+    * exact: ler_norm.
   rewrite /Phi_constant in enlarge.
   by lra.
 Qed.
@@ -745,7 +754,7 @@ Qed.
 
 (* Taylor's quadratic evaluated at the step endpoint as its center s varies. *)
 Local Lemma exact_Phi_remainder :
-  `|x (t + h) - (x t + h * Phi h t (x t))| <= M_3 * h ^+ 3.
+  `|x (t + h) - (x t + h * Phi h t (x t))| <= M_3 / 6 * h ^+ 3.
 Proof.
 pose b := t + h.
 pose velocity := along f.
@@ -763,56 +772,67 @@ have dpoly (s : R) : s \in ode_interval problem ->
     exact: hs.
   + apply: acceleration_derivative.
     exact: hs.
-have lip : {in `[t, b]%R &, forall u v : R,
-    `|poly u - poly v| <= (M_3 * h^+2) * `|u - v|}.
-- apply: lipschitz_of_derivative_bound_on_interval.
-  + move=> s /step_in_ode_interval /dpoly [ds _].
+(* Its derivative is the weight multiplying jerk in dpoly. *)
+pose weight_primitive := - ((cst b - id)^+3 * cst (6^-1 : R)).
+pose weight := fun s : R => (b - s)^+2 / 2.
+pose weighted_jerk := fun s : R => weight s * jerk s.
+have dweight (s : R) : is_derive s 1 weight_primitive (weight s).
+- rewrite /weight_primitive /weight.
+  apply: is_derive_eq.
+  rewrite !fctE /GRing.scale /=.
+  by field.
+have weight_nz (s : R) : s \in `]t, b[%R -> weight s != 0.
+- rewrite in_itv /= => /andP [_ sb].
+  rewrite /weight mulf_eq0 invr_eq0 pnatr_eq0 orbF expf_eq0 /=.
+  by rewrite subr_eq0 gt_eqF.
+have [xi hxi ratio] : exists2 xi : R, xi \in `]t, b[%R &
+    weighted_jerk xi / weight xi =
+      (poly b - poly t) / (weight_primitive b - weight_primitive t).
+- apply cauchy_MVT.
+  + by rewrite /b ltrDl.
+  + apply: derivable_within_continuous.
+    move=> s /step_in_ode_interval /dpoly [ds _].
+    exact: ds.
+  + apply: derivable_within_continuous.
+    move=> s _.
+    have [ds _] : is_derive s 1 weight_primitive (weight s).
+    * exact: dweight.
     exact: ds.
   + move=> s hs.
-    have hsI : s \in ode_interval problem.
-    * apply: step_in_ode_interval.
-      exact: hs.
-    have [_ ds] : is_derive s 1 poly ((b - s)^+2 / 2 * jerk s).
-    * apply: dpoly.
-      exact: hsI.
-    rewrite derive1n1 derive1E ds mulrC.
-    apply: norm_product_bound.
-    * apply: jerk_bound.
-      exact: hsI.
-    * move: hs.
-      rewrite in_itv /= => /andP [ts sb].
-      have bs0 : 0 <= b - s.
-      -- by rewrite subr_ge0.
-      rewrite ger0_norm.
-      -- by nra.
-      have bs_le_h : b - s <= h.
-      -- rewrite /b.
-         move: ts.
-         by lra.
-      have sq_le : (b - s)^+2 <= h^+2.
-      -- apply: lerXn2r.
-         ++ exact: bs0.
-         ++ apply: ltW.
-            exact: hpos.
-         ++ exact: bs_le_h.
-      by nra.
-have tb : t <= b.
-- rewrite /b.
-  move: hpos.
-  by lra.
-have rem : `|poly b - poly t| <= (M_3 * h ^+ 2) * `|b - t|.
-- apply: lip.
-  + by rewrite in_itv /= lexx andbT.
-  + by rewrite in_itv /= lexx.
+    apply: dpoly.
+    apply: step_in_ode_interval.
+    apply: subset_itv_oo_cc.
+    exact: hs.
+  + move=> s _.
+    exact: dweight.
+  + exact: weight_nz.
+have weight_step : weight_primitive b - weight_primitive t = h ^+ 3 / 6.
+- rewrite /weight_primitive !fctE /b /=.
+  by field.
+have step_nz : h ^+ 3 / 6 != 0.
+- by rewrite mulf_eq0 invr_eq0 pnatr_eq0 orbF expf_eq0 /= gt_eqF.
+rewrite /weighted_jerk mulrAC divff ?weight_nz // mul1r weight_step in ratio.
+have rem : poly b - poly t = jerk xi * (h ^+ 3 / 6).
+- by rewrite ratio divfK.
 have at_end : poly b = x b.
 - rewrite /poly !fctE /= subrr.
   by ring.
 have at_start : poly t = x t + h * Phi h t (x t).
 - rewrite /poly !fctE /velocity /acceleration /Phi /b /=.
   by field.
-rewrite at_end at_start /b addrAC subrr add0r [`|h|]gtr0_norm // in rem.
-rewrite [h ^+ 3]exprSr mulrA.
-exact: rem.
+rewrite at_end at_start in rem.
+have bj : `|jerk xi| <= M_3.
+- apply: jerk_bound.
+  apply: step_in_ode_interval.
+  apply: subset_itv_oo_cc.
+  exact: hxi.
+have h3_ge0 : 0 <= h ^+ 3.
+- apply: exprn_ge0.
+  apply: ltW.
+  exact: hpos.
+rewrite rem normrM [`|h ^+ 3 / 6|]ger0_norm.
+- by lra.
+by nra.
 Qed.
 
 Let X : R := X_n h n.
@@ -832,7 +852,7 @@ pose w := X + dx.
 rewrite -/dq -/dx -/w in hw.
 pose time_slice := fun s : R => f s w.
 have et : `|time_slice (t + dt) - taylor_sum time_slice 1 t (t + dt)| <=
-    M_ftt * `|t + dt - t| ^+ 2.
+    M_ftt / 2 * `|t + dt - t| ^+ 2.
 - apply: rk2_taylor_bound.
   + exact: step_start_in_f_domain_t.
   + exact: hend.
@@ -850,7 +870,7 @@ rewrite /time_slice in et.
 rewrite addrAC subrr add0r in et.
 have dw : w - X = dx.
 - by rewrite /w addrAC subrr add0r.
-have ex : `|f t w - taylor_sum (f t) 1 X w| <= M_fxx * `|w - X| ^+ 2.
+have ex : `|f t w - taylor_sum (f t) 1 X w| <= M_fxx / 2 * `|w - X| ^+ 2.
 - apply: rk2_taylor_bound.
   + exact: hX.
   + exact: hw.
@@ -887,11 +907,11 @@ have htx : 0 <= M_ftx.
   apply: rk2_f_tx_bound.
   + exact: step_start_in_f_domain_t.
   + exact: hX.
-have ex' : `|f t w - (K_1 t X + f_x t X * dx)| <= M_fxx * (`|dq| * M_f) ^+ 2.
+have ex' : `|f t w - (K_1 t X + f_x t X * dx)| <= M_fxx / 2 * (`|dq| * M_f) ^+ 2.
 - apply: le_trans.
   + exact: ex.
   + apply: ler_wpM2l.
-    * exact: hxx.
+    * by lra.
     * apply: lerXn2r.
       -- exact: normr_ge0.
       -- apply: norm_bound_ge0.
@@ -904,11 +924,11 @@ have em' : `|(f_t t w - f_t t X) * dt| <= M_ftx * (`|dq| * M_f) * `|dt|.
 rewrite real_normK in et.
 - exact: num_real.
 have /ler_normlP [t_taylor_lo t_taylor_hi] :
-    `|f (t + dt) w - (f t w + f_t t w * dt)| <= M_ftt * dt ^+ 2.
+    `|f (t + dt) w - (f t w + f_t t w * dt)| <= M_ftt / 2 * dt ^+ 2.
 - exact: et.
 move/ler_normlP: ex' => [x_taylor_lo x_taylor_hi].
 move/ler_normlP: em' => [mixed_lo mixed_hi].
-have remainder_sum : M_ftt * dt ^+ 2 + M_fxx * (`|dq| * M_f) ^+ 2 +
+have remainder_sum : M_ftt / 2 * dt ^+ 2 + M_fxx / 2 * (`|dq| * M_f) ^+ 2 +
     M_ftx * (`|dq| * M_f) * `|dt| = M_K2 * h ^+ 2.
 - rewrite /dt /dq /M_K2.
   rewrite !normrM [`|h|]gtr0_norm //.
@@ -984,7 +1004,7 @@ have /ler_normlP [phi_lo phi_hi] :
   + exact: hX.
 have /ler_normlP [error_lo error_hi] : `|x t - X| <= `|x t - X|.
 - exact: lexx.
-have cubic_bound : (M_3 + `|beta| * M_K2) * h ^+ 3 <= K * h ^+ 3.
+have cubic_bound : (M_3 / 6 + `|beta| * M_K2) * h ^+ 3 <= K * h ^+ 3.
 - apply: ler_wpM2r.
   + apply: exprn_ge0.
     apply: ltW.
@@ -1013,22 +1033,24 @@ Lemma rk2_error_radius_spec :
 Proof.
 split.
 - apply: mulr_ge0.
-  + rewrite subr_ge0 -expR0 ler_expR.
-    apply: mulr_ge0.
-    * apply: ltW.
-      exact: L_positive.
+  + rewrite /rk2_growth_factor.
+    case: ifP => _.
     * apply: ltW.
       exact: T_pos.
-  + apply: divr_ge0.
-    * exact: normr_ge0.
-    * apply: ltW.
-      exact: L_positive.
+    * apply: divr_ge0.
+      -- rewrite subr_ge0 -expR0 ler_expR.
+         apply: mulr_ge0.
+         ++ exact: normr_ge0.
+         ++ apply: ltW.
+            exact: T_pos.
+      -- exact: normr_ge0.
+  + exact: normr_ge0.
 - move=> h n hpos endT domains.
   change (E_n h n <= rk2_error_radius * h ^+ 2).
   rewrite /rk2_error_radius.
   apply: E_n_exp_bound.
   + exact: hpos.
-  + exact: L_positive.
+  + exact: normr_ge0.
   + exact: normr_ge0.
   + exact: endT.
   + exact: E_n_initial.
