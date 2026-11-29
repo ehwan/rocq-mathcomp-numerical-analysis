@@ -81,6 +81,8 @@ Record rk2_local_error_conditions : Prop := {
 
 Context (rk2_conditions : rk2_local_error_conditions).
 
+Section OneStepEstimates.
+
 Context (start step : R).
 Context (start_in : start \in ode_interval problem).
 Context (end_in : start + step \in ode_interval problem).
@@ -95,15 +97,14 @@ Context (partials_lip :
     `|f_t s z - f_t t y| <= L_partials * (`|s - t| + `|z - y|) /\
     `|f_x s z - f_x t y| <= L_partials * (`|s - t| + `|z - y|)).
 
-Context (V : R) (V_ge0 : 0 <= V).
+Context (V M_x : R) (V_ge0 : 0 <= V) (M_x_ge0 : 0 <= M_x).
 
 Section ExactSolution.
 
 Context (x : R -> R) (solution : ode_solution problem x).
 
-(* The distance condition selects the points covered by speed_bound_near. *)
-Context (speed_bound : forall s : R, s \in ode_interval problem ->
-  `|s - start| <= step -> `|f s (x s)| <= V).
+Context (speed_bound : forall s : R, s \in ode_interval problem -> `|f s (x s)| <= V).
+Context (fx_bound : forall s : R, s \in ode_interval problem -> `|f_x s (x s)| <= M_x).
 
 (* A single Lipschitz constant controls both partial derivatives on the rectangle. *)
 Local Lemma partials_lipschitz :
@@ -228,54 +229,6 @@ split.
   + exact: hs.
 Qed.
 
-(* Continuity at the starting time bounds the state displacement by one
-   nearby. The field's Lipschitz estimate then bounds the speed there. *)
-Local Lemma speed_bound_near (t : R) : t \in ode_interval problem ->
-  exists2 delta : R, 0 < delta & exists2 V : R, 0 <= V &
-    forall s : R, s \in ode_interval problem -> `|s - t| <= delta -> `|velocity s| <= V.
-Proof.
-move=> /solution_at [ht hx [dx _]].
-have cx : {for t, continuous x}.
-- apply: differentiable_continuous.
-  apply/derivable1_diffP.
-  exact: dx.
-move/cvgrPdistC_le: cx => close_to_start.
-have nearby : \forall s \near t, `|x s - x t| <= 1.
-- apply: close_to_start.
-  exact: ltr01.
-move/nbhs_normP: nearby => [r r_pos close].
-move/rk2_f_lipschitz: (rk2_conditions) => [L L_ge0 lip].
-exists (r / 2).
-- by apply: divr_gt0.
-exists (`|velocity t| + L * (r + 1)).
-- apply: addr_ge0 => //.
-  apply: mulr_ge0 => //.
-  apply: addr_ge0 => //.
-  apply: ltW.
-  exact: r_pos.
-move=> s /solution_at [hs xs _] dist.
-have sr : `|s - t| < r.
-- apply: le_lt_trans.
-  + exact: dist.
-  + by rewrite gtr_pMr // invf_lt1 // ltr1n.
-have state : `|x s - x t| <= 1.
-- apply: close.
-  change (`|t - s| < r).
-  by rewrite distrC.
-rewrite -[velocity s](subrK (velocity t)) addrC.
-apply: norm_sum_bound => //.
-apply: le_trans.
-- apply: lip.
-  + exact: ht.
-  + exact: hx.
-  + exact: hs.
-  + exact: xs.
-- apply: ler_wpM2l => //.
-  apply: lerD => //.
-  apply: ltW.
-  exact: sr.
-Qed.
-
 (* Both one-step expansions use x t + h * Phi h t, the quadratic Taylor
    polynomial with acceleration f_t + f_x * x' at the starting time. *)
 Let acceleration (t : R) : R := f_t t (x t) + f_x t (x t) * velocity t.
@@ -371,14 +324,14 @@ apply: mulr_ge0.
 - by apply: addr_ge0.
 Qed.
 
-Local Lemma displacement_bound (s : R) : s \in ode_interval problem -> `|s - start| <= step ->
+Local Lemma displacement_bound (s : R) : s \in ode_interval problem ->
   `|x s - x start| <= V * `|s - start|.
 Proof.
-move=> hs dist.
+move=> hs.
 have dx : {in ode_interval problem, forall r : R, is_derive r 1 x (velocity r)}.
 - apply: ode_solution_derivative.
   exact: solution.
-have [c [hc dc slope]] : exists c : R,
+have [c [hc _ slope]] : exists c : R,
     [ /\ c \in ode_interval problem, `|c - start| <= `|s - start| &
       x s - x start = velocity c * (s - start)].
 - apply: secant_from.
@@ -386,17 +339,16 @@ have [c [hc dc slope]] : exists c : R,
   + exact: start_in.
   + exact: hs.
 rewrite slope.
-apply: norm_product_bound => //.
-apply: speed_bound => //.
-apply: le_trans.
-- exact: dc.
-- exact: dist.
+apply: norm_product_bound.
+- apply: speed_bound.
+  exact: hc.
+- exact: lexx.
 Qed.
 
-Local Lemma velocity_lipschitz (s : R) : s \in ode_interval problem -> `|s - start| <= step ->
+Local Lemma velocity_lipschitz (s : R) : s \in ode_interval problem ->
   `|velocity s - velocity start| <= velocity_L * `|s - start|.
 Proof.
-move=> hs dist.
+move=> hs.
 move/solution_at: (start_in) => [tt xt _].
 move/solution_at: (hs) => [ts xs _].
 apply: le_trans.
@@ -410,16 +362,15 @@ apply: le_trans.
   + exact: L_f_ge0.
   rewrite mulrDl mul1r lerD2l.
   apply: displacement_bound.
-  + exact: hs.
-  + exact: dist.
+  exact: hs.
 Qed.
 
 (* Along the exact solution the Euler and velocity remainders are quadratic.
    The mean value theorem turns the latter into a cubic one-step remainder. *)
-Local Lemma euler_remainder (s : R) : s \in ode_interval problem -> `|s - start| <= step ->
+Local Lemma euler_remainder (s : R) : s \in ode_interval problem ->
   `|x s - x start - velocity start * (s - start)| <= velocity_L * `|s - start| ^+ 2.
 Proof.
-move=> hs dist.
+move=> hs.
 pose g := (x - cst (velocity start) * (id - cst start))%R.
 have dg (r : R) : r \in ode_interval problem -> is_derive r 1 g (velocity r - velocity start).
 - move=> /solution_at [_ _ dx].
@@ -440,32 +391,32 @@ rewrite addrAC slope.
 rewrite expr2 mulrA.
 apply: norm_product_bound => //.
 apply: le_trans.
-- apply: velocity_lipschitz => //.
-  apply: le_trans.
+- apply: velocity_lipschitz.
+  exact: hu.
+- apply: ler_wpM2l.
+  + exact: velocity_L_ge0.
   + exact: du.
-  + exact: dist.
-- apply: ler_wpM2l => //.
-  exact: velocity_L_ge0.
 Qed.
 
-Local Definition exact_constant (t : R) : R :=
-  L_partials * (1 + V) ^+ 2 + `|f_x t (x t)| * velocity_L.
+Local Definition exact_constant : R :=
+  L_partials * (1 + V) ^+ 2 + M_x * velocity_L.
 
-Local Lemma exact_constant_ge0 (t : R) : 0 <= exact_constant t.
+Local Lemma exact_constant_ge0 : 0 <= exact_constant.
 Proof.
 apply: addr_ge0.
 - apply: mulr_ge0.
   + exact: L_partials_ge0.
   + exact: sqr_ge0.
-- apply: mulr_ge0 => //.
-  exact: velocity_L_ge0.
+- apply: mulr_ge0.
+  + exact: M_x_ge0.
+  + exact: velocity_L_ge0.
 Qed.
 
-Local Lemma velocity_remainder (s : R) : s \in ode_interval problem -> `|s - start| <= step ->
+Local Lemma velocity_remainder (s : R) : s \in ode_interval problem ->
   `|velocity s - (velocity start + acceleration start * (s - start))| <=
-    exact_constant start * `|s - start| ^+ 2.
+    exact_constant * `|s - start| ^+ 2.
 Proof.
-move=> hs dist.
+move=> hs.
 move/solution_at: (start_in) => [tt xt _].
 move/solution_at: (hs) => [ts xs _].
 pose dt := s - start.
@@ -485,28 +436,27 @@ have first : `|velocity s - linear| <= L_partials * (1 + V) ^+ 2 * `|dt| ^+ 2.
       by apply: addr_ge0.
     * rewrite mulrDl mul1r lerD2l.
       apply: displacement_bound.
-      -- exact: hs.
-      -- exact: dist.
+      exact: hs.
 have second : `|f_x start (x start) * (dy - velocity start * dt)| <=
-    `|f_x start (x start)| * (velocity_L * `|dt| ^+ 2).
+    M_x * (velocity_L * `|dt| ^+ 2).
 - apply: norm_product_bound.
-  + exact: lexx.
+  + apply: fx_bound.
+    exact: start_in.
   + apply: euler_remainder.
-    * exact: hs.
-    * exact: dist.
+    exact: hs.
 have decomp : velocity s - (velocity start + acceleration start * dt) =
     (velocity s - linear) + f_x start (x start) * (dy - velocity start * dt).
 - rewrite /linear /acceleration.
   by ring.
 rewrite -/dt decomp.
-rewrite /exact_constant mulrDl -[`|f_x start (x start)| * _ * _]mulrA.
+rewrite /exact_constant mulrDl -[M_x * _ * _]mulrA.
 apply: norm_sum_bound.
 - exact: first.
 - exact: second.
 Qed.
 
 Local Lemma exact_remainder : 0 <= step ->
-  `|x (start + step) - (x start + step * Phi step start)| <= exact_constant start * step ^+ 3.
+  `|x (start + step) - (x start + step * Phi step start)| <= exact_constant * step ^+ 3.
 Proof.
 move=> h0.
 pose dt := (id - cst start : R -> R)%R.
@@ -621,8 +571,7 @@ Qed.
 
 Local Lemma rk2_local_error_for_solution : 0 < step -> K_2_in_domain step start (x start) ->
   `|x (start + step) - rk2_step coeffs problem step start (x start)| <=
-    (L_partials * (1 + V) ^+ 2 + `|f_x start (x start)| * (L_f * (1 + V)) +
-     `|beta| * (L_partials * (`|p| + `|q| * V) ^+ 2)) * step ^+ 3.
+    (exact_constant + `|beta| * stage_constant) * step ^+ 3.
 Proof.
 move=> step_pos stage.
 have step_ge0 : 0 <= step.
@@ -638,71 +587,42 @@ apply: le_trans.
   apply: lerD.
   + by apply: exact_remainder.
   + rewrite distrC.
-    apply: numerical_remainder => //.
-    apply: speed_bound => //.
-    by rewrite subrr normr0.
+    apply: numerical_remainder.
+    * exact: start_in.
+    * apply: speed_bound.
+      exact: start_in.
+    * exact: step_ge0.
+    * exact: stage.
 Qed.
 
 End ExactSolution.
 
-(* A speed bound on the whole step gives an explicit cubic error bound. *)
+End OneStepEstimates.
+
+(* The same constant bounds every admissible forward step on the ODE interval. *)
 Lemma rk2_local_error :
   exists2 x : R -> R, ode_solution problem x &
-    (forall s : R, s \in ode_interval problem ->
-      `|s - start| <= step -> `|f s (x s)| <= V) ->
-    0 < step -> K_2_in_domain step start (x start) ->
-    `|x (start + step) - rk2_step coeffs problem step start (x start)| <=
-      (L_partials * (1 + V) ^+ 2 + `|f_x start (x start)| * (L_f * (1 + V)) +
-       `|beta| * (L_partials * (`|p| + `|q| * V) ^+ 2)) * step ^+ 3.
+    forall V M_x : R, 0 <= V -> 0 <= M_x ->
+      (forall s : R, s \in ode_interval problem -> `|f s (x s)| <= V) ->
+      (forall s : R, s \in ode_interval problem -> `|f_x s (x s)| <= M_x) ->
+      exists2 C : R, 0 < C & forall t h : R,
+        t \in ode_interval problem -> t + h \in ode_interval problem ->
+        0 < h -> K_2_in_domain h t (x t) ->
+        `|x (t + h) - rk2_step coeffs problem h t (x t)| <= C * h ^+ 3.
 Proof.
 have [x solution] : exists x : R -> R, ode_solution problem x.
 - apply: ode_solution_exists.
 exists x.
 - exact: solution.
-move=> speed_bound step_pos stage.
-by apply: rk2_local_error_for_solution.
-Qed.
-
-End OneStepError.
-
-Section LocalErrorBound.
-
-Context (R : realType) (coeffs : rk2_coefficients R) (problem : ode R).
-Context (rk2_conditions : rk2_local_error_conditions coeffs problem).
-Context (t : R) (ht : t \in ode_interval problem).
-
-(* The same constant bounds every sufficiently small admissible step. *)
-Lemma rk2_local_error_bound :
-  exists2 x : R -> R, ode_solution problem x &
-    exists2 C : R, 0 < C & exists2 delta : R, 0 < delta & forall h : R,
-      0 < h -> h <= delta -> t + h \in ode_interval problem -> K_2_in_domain coeffs problem h t (x t) ->
-      `|x (t + h) - rk2_step coeffs problem h t (x t)| <= C * h ^+ 3.
-Proof.
-have [x solution] : exists x : R -> R, ode_solution problem x.
-- apply: ode_solution_exists.
-exists x.
-- exact: solution.
-have [delta delta_pos [V V_ge0 speed]] : exists2 delta : R, 0 < delta &
-    exists2 V : R, 0 <= V & forall s : R, s \in ode_interval problem ->
-      `|s - t| <= delta -> `|ode_f problem s (x s)| <= V.
-- apply: speed_bound_near.
-  + exact: rk2_conditions.
-  + exact: solution.
-  + exact: ht.
+move=> V M_x V_ge0 M_x_ge0 speed_bound fx_bound.
 move/rk2_f_lipschitz: (rk2_conditions) => [L_f L_f_ge0 f_lip].
-move/partials_lipschitz: (rk2_conditions) => [L_partials L_partials_ge0 partials_lip].
-pose C := exact_constant problem L_f L_partials V x t +
-  `|rk2_beta coeffs| * stage_constant coeffs L_partials V.
+case: partials_lipschitz => [L_partials L_partials_ge0 partials_lip].
+pose C := exact_constant L_f L_partials V M_x + `|beta| * stage_constant L_partials V.
 exists (Num.max 1 C).
 - by rewrite lt_max ltr01.
-exists delta => // h h_pos h_small he stage.
+move=> t h ht he h_pos stage.
 have bound : `|x (t + h) - rk2_step coeffs problem h t (x t)| <= C * h ^+ 3.
-- apply: rk2_local_error_for_solution => //.
-  move=> s hs dist.
-  apply: speed => //.
-  apply: le_trans.
-  + exact: dist.
-  + exact: h_small.
+- by apply: rk2_local_error_for_solution.
 apply: le_trans.
 - exact: bound.
 - apply: ler_wpM2r.
@@ -710,4 +630,4 @@ apply: le_trans.
   + by rewrite -/C le_max lexx orbT.
 Qed.
 
-End LocalErrorBound.
+End OneStepError.
