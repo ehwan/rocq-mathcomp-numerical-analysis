@@ -3,7 +3,7 @@ From mathcomp Require Import classical_sets functions reals filter.
 From mathcomp Require Import topology normedtype derive realfun landau.
 
 Require Export ode.
-Require Import norm_bounds.
+Require Import norm_bounds taylor_poly taylor_expansion.
 
 Set Implicit Arguments.
 Unset Strict Implicit.
@@ -334,12 +334,19 @@ Local Lemma displacement_bound (t s : R) : t \in segment -> s \in segment ->
   `|x s - x t| <= V * `|s - t|.
 Proof.
 move=> ht hs.
-have [u [hu _ ->]] : exists u : R, [ /\ u \in segment, `|u - t| <= `|s - t| &
-    x s - x t = velocity u * (s - t)].
-- apply: secant_from => //.
-  by move=> r /in_domain /solution_at [].
-apply: norm_product_bound => //.
-exact: speed_bound.
+have rem : `|x s - taylor_sum x 0 t s| <= V / 1 * `|s - t| ^+ 1.
+- apply: taylor_expansion_bound.
+  + exact: ht.
+  + move=> k.
+    rewrite leqn0 => /eqP -> r /in_domain /solution_at [_ _ [dx _]].
+    exact: dx.
+  + exact: hs.
+  + move=> r hr.
+    move: (in_domain hr) => /solution_at [_ _ [_ dx]].
+    change (`|x^`() r| <= V).
+    rewrite derive1E dx.
+    exact: speed_bound.
+by rewrite taylor_sum0 divr1 expr1 in rem.
 Qed.
 
 Local Lemma velocity_lipschitz (t s : R) : t \in segment -> s \in segment ->
@@ -543,10 +550,11 @@ Qed.
 
 End NumericalTaylor.
 
-(* Add the two cubic remainders for the actual step [start, start + step]. *)
-Local Lemma step_error : 0 < step -> K_2_in_domain step start (x start) ->
+(* A speed bound on the whole step gives an explicit cubic error bound. *)
+Lemma rk2_local_error : 0 < step -> K_2_in_domain step start (x start) ->
   `|x (start + step) - rk2_step step start (x start)| <=
-    (exact_constant start + `|beta| * stage_constant) * step ^+ 3.
+    (L_partials * (1 + V) ^+ 2 + `|f_x start (x start)| * (L_f * (1 + V)) +
+     `|beta| * (L_partials * (`|p| + `|q| * V) ^+ 2)) * step ^+ 3.
 Proof.
 move=> step_pos stage.
 have step_ge0 : 0 <= step.
@@ -572,27 +580,23 @@ Qed.
 
 End LocalBounds.
 
-(* The one-step error is cubic as admissible positive steps tend to zero. *)
-Lemma rk2_local_error (t : R) : t \in ode_interval problem ->
-  (fun h => x (t + h) - rk2_step h t (x t)) =O_
-    (within [set h : R | [ /\ 0 < h, t + h \in ode_interval problem & K_2_in_domain h t (x t)]]
-            (nbhs (0 : R))) (fun h => h ^+ 3).
+Context (t : R) (ht : t \in ode_interval problem).
+
+(* The same constant bounds every sufficiently small admissible step. *)
+Lemma rk2_local_error_bound :
+  exists2 C : R, 0 < C & exists2 delta : R, 0 < delta & forall h : R,
+    0 < h -> h <= delta -> t + h \in ode_interval problem -> K_2_in_domain h t (x t) ->
+    `|x (t + h) - rk2_step h t (x t)| <= C * h ^+ 3.
 Proof.
-move=> ht.
 move: (speed_bound_near ht) => [delta delta_pos [V V_ge0 speed]].
 move: (rk2_f_lipschitz assumptions) => [L_f L_f_ge0 f_lip].
 move: partials_lipschitz => [L_partials L_partials_ge0 partials_lip].
 pose C := exact_constant L_f L_partials V t + `|beta| * stage_constant L_partials V.
-apply/eqO_exP.
 exists (Num.max 1 C).
 - by rewrite lt_max ltr01.
-rewrite near_withinE.
-apply/nbhs_normP.
-exists delta => // h h_small [h_pos he stage].
-change (is_true (`|0 - h| < delta)) in h_small.
-rewrite sub0r normrN (ger0_norm (ltW h_pos)) in h_small.
+exists delta => // h h_pos h_small he stage.
 have bound : `|x (t + h) - rk2_step h t (x t)| <= C * h ^+ 3.
-- apply: step_error => //.
+- apply: rk2_local_error => //.
   move=> s hs.
   apply: speed.
   + exact: (segment_in_interval ht he hs).
@@ -601,13 +605,36 @@ have bound : `|x (t + h) - rk2_step h t (x t)| <= C * h ^+ 3.
     rewrite ger0_norm ?subr_ge0 //.
     have dist_h : s - t <= h.
     * by rewrite lerBlDr addrC.
-    by lra.
-rewrite /= normrX (ger0_norm (ltW h_pos)).
+    exact: le_trans dist_h h_small.
 apply: le_trans.
 - exact: bound.
 - apply: ler_wpM2r.
   + by rewrite exprn_ge0 // ltW.
   + by rewrite -/C le_max lexx orbT.
+Qed.
+
+Context (h_max : R) (h_max_pos : 0 < h_max).
+Hypothesis steps_in_domain : forall h : R, 0 < h <= h_max ->
+  t + h \in ode_interval problem /\ K_2_in_domain h t (x t).
+
+(* The one-step error is cubic as the step size tends to zero from the right. *)
+Lemma rk2_local_error_bigO :
+  (fun h => x (t + h) - rk2_step h t (x t)) =O_ (0^'+) (fun h => h ^+ 3).
+Proof.
+move: rk2_local_error_bound => [C C_pos [delta delta_pos bound]].
+apply/eqO_exP.
+exists C => //.
+have small : \forall h \near (0 : R)^'+, h <= Num.min delta h_max.
+- apply: nbhs_right_ltW.
+  by rewrite lt_min delta_pos h_max_pos.
+move: (nbhs_right_gt (0 : R)) small.
+apply: filterS2 => h h_pos.
+rewrite le_min => /andP [h_delta h_max_bound].
+have [he stage] : t + h \in ode_interval problem /\ K_2_in_domain h t (x t).
+- apply: steps_in_domain.
+  by rewrite h_pos h_max_bound.
+rewrite /= normrX (ger0_norm (ltW h_pos)).
+by apply: bound.
 Qed.
 
 End Solution.
