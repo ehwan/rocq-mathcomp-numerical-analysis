@@ -48,12 +48,6 @@ $a, x \in I$ for some interval $I$.
 \exists\,\xi\in I,\qquad f(x)=T_n[f](x)+\frac{f^{(n+1)}(\xi)}{(n+1)!}(x-a)^{n+1}.
 ```
 
-`taylor_lagrange_bound` · $M$ is an upper bound for $\lvert f^{(n+1)}\rvert$ on $I$.
-
-```math
-\bigl\lvert f(x)-T_n[f](x)\bigr\rvert\le\frac{M}{(n+1)!}\lvert x-a\rvert^{n+1}.
-```
-
 ## Scalar initial value problem · [ode.v](ode.v)
 
 Fix intervals $I, D_t, D_x$ with $0 \in I \subseteq D_t$, an initial value $x_0 \in \mathbb{R}$, and a function $f$ continuous on $D_t \times D_x$.
