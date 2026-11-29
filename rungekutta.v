@@ -1,6 +1,6 @@
 From mathcomp Require Import boot order ssralg ssrnum interval interval_inference.
 From mathcomp Require Import classical_sets functions reals filter.
-From mathcomp Require Import topology normedtype derive realfun landau.
+From mathcomp Require Import topology normedtype derive realfun.
 
 Require Export ode.
 Require Import norm_bounds taylor_poly taylor_expansion.
@@ -611,30 +611,6 @@ apply: le_trans.
 - apply: ler_wpM2r.
   + by rewrite exprn_ge0 // ltW.
   + by rewrite -/C le_max lexx orbT.
-Qed.
-
-Context (h_max : R) (h_max_pos : 0 < h_max).
-Hypothesis steps_in_domain : forall h : R, 0 < h <= h_max ->
-  t + h \in ode_interval problem /\ K_2_in_domain h t (x t).
-
-(* The one-step error is cubic as the step size tends to zero from the right. *)
-Lemma rk2_local_error_bigO :
-  (fun h => x (t + h) - rk2_step h t (x t)) =O_ (0^'+) (fun h => h ^+ 3).
-Proof.
-move: rk2_local_error_bound => [C C_pos [delta delta_pos bound]].
-apply/eqO_exP.
-exists C => //.
-have small : \forall h \near (0 : R)^'+, h <= Num.min delta h_max.
-- apply: nbhs_right_ltW.
-  by rewrite lt_min delta_pos h_max_pos.
-move: (nbhs_right_gt (0 : R)) small.
-apply: filterS2 => h h_pos.
-rewrite le_min => /andP [h_delta h_max_bound].
-have [he stage] : t + h \in ode_interval problem /\ K_2_in_domain h t (x t).
-- apply: steps_in_domain.
-  by rewrite h_pos h_max_bound.
-rewrite /= normrX (ger0_norm (ltW h_pos)).
-by apply: bound.
 Qed.
 
 End Solution.
