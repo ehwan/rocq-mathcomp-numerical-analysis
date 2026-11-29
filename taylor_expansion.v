@@ -142,7 +142,8 @@ case: (eqVneq x a) => [-> | x_neq_a].
       by case: ifP.
   have min_lt_max : minr a x < maxr a x.
   + rewrite lt_max !gt_min !ltxx /= orbF.
-    exact: lt_total.
+    apply: lt_total.
+    exact: x_neq_a.
   have sub_neq b : b \in `]minr a x, maxr a x[%R -> x - b != 0.
   + rewrite subr_eq0.
     move=> b_in.
@@ -225,7 +226,8 @@ Lemma taylor_expansion_bound (M : R) :
 Proof.
 move=> bound.
 move: taylor_expansion_lagrange => [xi xi_in expansion].
-rewrite expansion addrAC subrr add0r.
+rewrite expansion.
+rewrite addrAC subrr add0r.
 rewrite normrM normf_div normrX normr_nat.
 apply: ler_wpM2r.
 - apply: exprn_ge0.

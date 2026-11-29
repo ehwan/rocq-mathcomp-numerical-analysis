@@ -80,7 +80,8 @@ Lemma taylor_linear (delta : R) :
 Proof.
 rewrite taylor_sumS taylor_sum0.
 rewrite /taylor_term !fctE.
-rewrite expr1 (_ : 1`! = 1%N) //.
+rewrite expr1.
+rewrite (_ : 1`! = 1%N) //.
 by field.
 Qed.
 
