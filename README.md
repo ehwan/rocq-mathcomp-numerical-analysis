@@ -34,8 +34,7 @@ Fix a real function $f$ and an expansion center $a$. Write $f^{(i)}$ for the $i$
 `taylor_expansion_bound` · Suppose $f^{(n)}$ is differentiable at $a$ and each lower derivative is differentiable near $a$. Applying `taylor_theorem` at degree $n+1$ gives
 
 ```math
-\exists C>0,\ \exists\delta>0,\ \forall x,\quad
-\lvert x-a\rvert<\delta\ \Longrightarrow\ \lvert f(x)-T_n[f](x)\rvert\le C\lvert x-a\rvert^{n+1}.
+f(x)-T_n[f](x)=O\!\left((x-a)^{n+1}\right)\qquad(x\to a).
 ```
 
 ## Lagrange remainder · [taylor_expansion.v](taylor_expansion.v)
