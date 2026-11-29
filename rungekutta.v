@@ -24,10 +24,21 @@ Record rk2_coefficients (R : realType) := {
   rk2_q : R
 }.
 
-Local Abbreviation field_dt R problem := (fun t y : R => (fun s => ode_f problem s y)^`() t).
-Local Abbreviation field_dx R problem := (fun t y : R => (ode_f problem t)^`() y).
-
 Section RK2.
+
+Context (R : realType) (coeffs : rk2_coefficients R) (problem : ode R).
+
+Local Definition K_1 (t y : R) : R := ode_f problem t y.
+
+Local Definition K_2 (h t y : R) : R :=
+  ode_f problem (t + rk2_p coeffs * h) (y + rk2_q coeffs * h * K_1 t y).
+
+Definition rk2_step (h t y : R) : R :=
+  y + h * (rk2_alpha coeffs * K_1 t y + rk2_beta coeffs * K_2 h t y).
+
+End RK2.
+
+Section OneStepError.
 
 Context (R : realType) (coeffs : rk2_coefficients R) (problem : ode R).
 
@@ -37,21 +48,14 @@ Local Abbreviation p := (rk2_p coeffs).
 Local Abbreviation q := (rk2_q coeffs).
 
 Local Abbreviation f := (ode_f problem).
-
-Local Definition K_1 (t y : R) : R := f t y.
-
-Local Definition K_2 (h t y : R) : R :=
-  f (t + p * h) (y + q * h * K_1 t y).
-
-Definition rk2_step (h t y : R) : R :=
-  y + h * (alpha * K_1 t y + beta * K_2 h t y).
-
 Local Abbreviation f_domain_t := (ode_f_domain_t problem).
 Local Abbreviation f_domain_x := (ode_f_domain_x problem).
+Local Abbreviation f_t := (fun t y : R => (fun s => f s y)^`() t).
+Local Abbreviation f_x := (fun t y : R => (f t)^`() y).
 
 (* Admissibility of the shifted point where the second stage evaluates f. *)
 Definition K_2_in_domain (h t y : R) : Prop :=
-  t + p * h \in f_domain_t /\ y + q * h * K_1 t y \in f_domain_x.
+  t + p * h \in f_domain_t /\ y + q * h * K_1 problem t y \in f_domain_x.
 
 (* Distances in the time-state rectangle use the sum of coordinate distances. *)
 Definition lipschitz_on_f_domain (g : R -> R -> R) : Prop :=
@@ -71,16 +75,11 @@ Record rk2_local_error_conditions : Prop := {
     derivable (fun s => f s y) t 1;
   rk2_derivable_x : forall t y : R, t \in f_domain_t -> y \in f_domain_x ->
     derivable (f t) y 1;
-  rk2_ft_lipschitz : lipschitz_on_f_domain (field_dt R problem);
-  rk2_fx_lipschitz : lipschitz_on_f_domain (field_dx R problem)
+  rk2_ft_lipschitz : lipschitz_on_f_domain f_t;
+  rk2_fx_lipschitz : lipschitz_on_f_domain f_x
 }.
 
-End RK2.
-
-Section OneStepError.
-
-Context (R : realType) (coeffs : rk2_coefficients R) (problem : ode R).
-Context (rk2_conditions : rk2_local_error_conditions coeffs problem).
+Context (rk2_conditions : rk2_local_error_conditions).
 Context (x : R -> R) (solution : ode_solution problem x).
 
 Context (start step : R).
@@ -88,32 +87,19 @@ Context (start_in : start \in ode_interval problem).
 Context (end_in : start + step \in ode_interval problem).
 Context (L_f L_partials : R) (L_f_ge0 : 0 <= L_f) (L_partials_ge0 : 0 <= L_partials).
 Context (f_lip :
-  forall t y s z : R, t \in ode_f_domain_t problem -> y \in ode_f_domain_x problem ->
-    s \in ode_f_domain_t problem -> z \in ode_f_domain_x problem ->
-    `|ode_f problem s z - ode_f problem t y| <= L_f * (`|s - t| + `|z - y|)).
+  forall t y s z : R, t \in f_domain_t -> y \in f_domain_x ->
+    s \in f_domain_t -> z \in f_domain_x ->
+    `|f s z - f t y| <= L_f * (`|s - t| + `|z - y|)).
 Context (partials_lip :
-  forall t y s z : R, t \in ode_f_domain_t problem -> y \in ode_f_domain_x problem ->
-    s \in ode_f_domain_t problem -> z \in ode_f_domain_x problem ->
-    `|field_dt R problem s z - field_dt R problem t y| <= L_partials * (`|s - t| + `|z - y|) /\
-    `|field_dx R problem s z - field_dx R problem t y| <= L_partials * (`|s - t| + `|z - y|)).
+  forall t y s z : R, t \in f_domain_t -> y \in f_domain_x ->
+    s \in f_domain_t -> z \in f_domain_x ->
+    `|f_t s z - f_t t y| <= L_partials * (`|s - t| + `|z - y|) /\
+    `|f_x s z - f_x t y| <= L_partials * (`|s - t| + `|z - y|)).
 
 Context (V : R) (V_ge0 : 0 <= V).
 (* The distance condition selects the points covered by speed_bound_near. *)
 Context (speed_bound : forall s : R, s \in ode_interval problem ->
-  `|s - start| <= step -> `|ode_f problem s (x s)| <= V).
-
-Local Abbreviation alpha := (rk2_alpha coeffs).
-Local Abbreviation beta := (rk2_beta coeffs).
-Local Abbreviation p := (rk2_p coeffs).
-Local Abbreviation q := (rk2_q coeffs).
-
-Local Abbreviation f := (ode_f problem).
-
-Local Abbreviation f_domain_t := (ode_f_domain_t problem).
-Local Abbreviation f_domain_x := (ode_f_domain_x problem).
-
-Local Abbreviation f_t := (field_dt R problem).
-Local Abbreviation f_x := (field_dx R problem).
+  `|s - start| <= step -> `|f s (x s)| <= V).
 
 (* A single Lipschitz constant controls both partial derivatives on the rectangle. *)
 Local Lemma partials_lipschitz :
@@ -562,7 +548,7 @@ Let stage_linear (h t : R) : R :=
   velocity t + f_t t (x t) * (p * h) + f_x t (x t) * (q * h * velocity t).
 
 Local Lemma stage_remainder (t h : R) : t \in ode_interval problem -> `|velocity t| <= V -> 0 <= h ->
-  K_2_in_domain coeffs problem h t (x t) ->
+  K_2_in_domain h t (x t) ->
   `|K_2 coeffs problem h t (x t) - stage_linear h t| <= stage_constant * h ^+ 2.
 Proof.
 move=> ht speed h0 [hs hz].
@@ -608,7 +594,7 @@ by field.
 Qed.
 
 Local Lemma numerical_remainder (t h : R) : t \in ode_interval problem -> `|velocity t| <= V -> 0 <= h ->
-  K_2_in_domain coeffs problem h t (x t) ->
+  K_2_in_domain h t (x t) ->
   `|rk2_step coeffs problem h t (x t) - (x t + h * Phi h t)| <= `|beta| * stage_constant * h ^+ 3.
 Proof.
 move=> ht speed h0 stage.
@@ -630,7 +616,7 @@ apply: ler_wpM2l.
 Qed.
 
 (* A speed bound on the whole step gives an explicit cubic error bound. *)
-Lemma rk2_local_error : 0 < step -> K_2_in_domain coeffs problem step start (x start) ->
+Lemma rk2_local_error : 0 < step -> K_2_in_domain step start (x start) ->
   `|x (start + step) - rk2_step coeffs problem step start (x start)| <=
     (L_partials * (1 + V) ^+ 2 + `|f_x start (x start)| * (L_f * (1 + V)) +
      `|beta| * (L_partials * (`|p| + `|q| * V) ^+ 2)) * step ^+ 3.
