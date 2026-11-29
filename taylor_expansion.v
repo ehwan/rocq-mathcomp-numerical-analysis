@@ -219,7 +219,7 @@ case: (eqVneq x a) => [-> | x_neq_a].
     by field.
 Qed.
 
-Lemma taylor_expansion_bound (M : R) :
+Lemma taylor_lagrange_bound (M : R) :
   {in taylor_interval, forall y : R, `|f^`(n.+1) y| <= M} ->
   `|f x - taylor_sum f n a x| <= M / n.+1`!%:R * `|x - a|^+n.+1.
 Proof.

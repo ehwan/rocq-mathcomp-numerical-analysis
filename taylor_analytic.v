@@ -61,7 +61,7 @@ have remainder_range n :
 - have remainder_bound :
       `|f x - taylor_sum f n a x| <=
         (C^+n.+2 * n.+1`!%:R) / n.+1`!%:R * `|x - a|^+n.+1.
-  + apply: taylor_expansion_bound.
+  + apply: taylor_lagrange_bound.
     * exact: a_in.
     * move=> k _ y _.
       exact: F_Derivable.

@@ -252,3 +252,43 @@ exact: cvg_taylor_remainder_peano.
 Qed.
 
 End taylor_theorem.
+
+(* The degree-(n+1) Peano remainder bounds the error after degree n near a. *)
+Lemma taylor_expansion_bound (R : realType) (f : R -> R) (n : nat) (a : R) :
+  derivable (f^`(n)) a 1 ->
+  (forall d : nat, (d < n)%N -> \forall x \near a, derivable (f^`(d)) x 1) ->
+  exists2 C : R, 0 < C & exists2 delta : R, 0 < delta &
+    forall x : R, `|x - a| < delta ->
+      `|f x - taylor_sum f n a x| <= C * `|x - a|^+n.+1.
+Proof.
+move=> df df_near.
+have peano : (f x - taylor_sum f n.+1 a x) / (x - a)^+n.+1 @[x --> a] --> 0.
+- apply: taylor_theorem.
+  + by [].
+  + exact: df.
+  + exact: df_near.
+move/cvgrPdistC_le: peano => /(_ 1 ltr01) /nbhs_normP [delta delta_pos near_bound].
+pose c := f^`(n.+1) a / n.+1`!%:R.
+exists (1 + `|c|).
+- have c_ge0 : 0 <= `|c|.
+  + exact: normr_ge0.
+  by lra.
+exists delta => // x x_near.
+case: (eqVneq x a) => [-> | xa].
+- by rewrite taylor_sum_center !subrr normr0 expr0n mulr0.
+have remainder_bound : `|f x - taylor_sum f n.+1 a x| <= `|x - a|^+n.+1.
+- have quotient_bound : `|(f x - taylor_sum f n.+1 a x) / (x - a)^+n.+1 - 0| <= 1.
+  + apply: near_bound.
+    by rewrite /ball_ /= distrC.
+  rewrite subr0 normf_div normrX ler_pdivrMr in quotient_bound.
+  + by rewrite exprn_gt0 // normr_gt0 subr_eq0.
+  by rewrite mul1r in quotient_bound.
+rewrite (_ : f x - taylor_sum f n a x =
+    (f x - taylor_sum f n.+1 a x) + c * (x - a)^+n.+1).
+- rewrite taylor_sumS /taylor_term !fctE /c.
+  by ring.
+apply: le_trans.
+- exact: ler_normD.
+- rewrite normrM normrX mulrDl mul1r.
+  by rewrite lerD2r.
+Qed.
