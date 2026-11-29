@@ -1,6 +1,6 @@
 From mathcomp Require Import boot order ssralg ssrnum interval interval_inference.
 From mathcomp Require Import boolp classical_sets functions reals.
-From mathcomp Require Import topology tvs normedtype derive realfun.
+From mathcomp Require Import topology tvs normedtype derive realfun landau.
 From mathcomp Require Import ring_tactic field_tactic arithmetic_tactic zify.
 
 Require Import taylor_poly.
@@ -241,6 +241,8 @@ apply: cvg_taylor_remainder_peano_iter.
 by lia.
 Qed.
 
+(* For k >= 2, applying taylor_expansion_lagrange at degree k - 2 to the
+   remainder f - T_(0; k) may simplify the proof. *)
 Theorem taylor_theorem :
     (f x - taylor_sum f k a x) / (x - a)^+k @[x --> a] --> 0.
 Proof.
@@ -252,3 +254,42 @@ exact: cvg_taylor_remainder_peano.
 Qed.
 
 End taylor_theorem.
+
+(* The degree-(n+1) Peano remainder bounds the error after degree n near a. *)
+Lemma taylor_expansion_bound (R : realType) (f : R -> R) (n : nat) (a : R) :
+  derivable (f^`(n)) a 1 ->
+  (forall d : nat, (d < n)%N -> \forall x \near a, derivable (f^`(d)) x 1) ->
+  (fun x => f x - taylor_sum f n a x) =O_ (nbhs a) (fun x => (x - a)^+n.+1).
+Proof.
+move=> df df_near.
+have peano : (f x - taylor_sum f n.+1 a x) / (x - a)^+n.+1 @[x --> a] --> 0.
+- apply: taylor_theorem.
+  + by [].
+  + exact: df.
+  + exact: df_near.
+move/cvgrPdistC_le: peano => /(_ 1 ltr01) near_bound.
+pose c := f^`(n.+1) a / n.+1`!%:R.
+apply/eqO_exP.
+exists (1 + `|c|).
+- have c_ge0 : 0 <= `|c|.
+  + exact: normr_ge0.
+  by lra.
+move: near_bound.
+apply: filterS.
+move=> x /= quotient_bound.
+rewrite normrX.
+case: (eqVneq x a) => [-> | xa].
+- by rewrite taylor_sum_center !subrr normr0 expr0n mulr0.
+have remainder_bound : `|f x - taylor_sum f n.+1 a x| <= `|x - a|^+n.+1.
+- rewrite subr0 normf_div normrX ler_pdivrMr in quotient_bound.
+  + by rewrite exprn_gt0 // normr_gt0 subr_eq0.
+  by rewrite mul1r in quotient_bound.
+rewrite (_ : f x - taylor_sum f n a x =
+    (f x - taylor_sum f n.+1 a x) + c * (x - a)^+n.+1).
+- rewrite taylor_sumS /taylor_term !fctE /c.
+  by ring.
+apply: le_trans.
+- exact: ler_normD.
+- rewrite normrM normrX mulrDl mul1r.
+  by rewrite lerD2r.
+Qed.

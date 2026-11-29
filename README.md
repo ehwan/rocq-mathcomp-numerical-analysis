@@ -31,6 +31,12 @@ Fix a real function $f$ and an expansion center $a$. Write $f^{(i)}$ for the $i$
 \lim_{x\to a}\frac{f(x)-T_k[f](x)}{(x-a)^k}=0.
 ```
 
+`taylor_expansion_bound` · Suppose $f^{(n)}$ is differentiable at $a$ and each lower derivative is differentiable near $a$. Applying `taylor_theorem` at degree $n+1$ gives
+
+```math
+f(x)-T_n[f](x)=O\!\left((x-a)^{n+1}\right)\qquad(x\to a).
+```
+
 ## Lagrange remainder · [taylor_expansion.v](taylor_expansion.v)
 
 $a, x \in I$ for some interval $I$.
@@ -39,12 +45,6 @@ $a, x \in I$ for some interval $I$.
 
 ```math
 \exists\,\xi\in I,\qquad f(x)=T_n[f](x)+\frac{f^{(n+1)}(\xi)}{(n+1)!}(x-a)^{n+1}.
-```
-
-`taylor_expansion_bound` · $M$ is an upper bound for $\lvert f^{(n+1)}\rvert$ on $I$.
-
-```math
-\bigl\lvert f(x)-T_n[f](x)\bigr\rvert\le\frac{M}{(n+1)!}\lvert x-a\rvert^{n+1}.
 ```
 
 ## Scalar initial value problem · [ode.v](ode.v)
