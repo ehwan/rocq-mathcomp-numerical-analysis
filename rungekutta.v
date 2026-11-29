@@ -80,7 +80,6 @@ Record rk2_local_error_conditions : Prop := {
 }.
 
 Context (rk2_conditions : rk2_local_error_conditions).
-Context (x : R -> R) (solution : ode_solution problem x).
 
 Context (start step : R).
 Context (start_in : start \in ode_interval problem).
@@ -97,6 +96,11 @@ Context (partials_lip :
     `|f_x s z - f_x t y| <= L_partials * (`|s - t| + `|z - y|)).
 
 Context (V : R) (V_ge0 : 0 <= V).
+
+Section ExactSolution.
+
+Context (x : R -> R) (solution : ode_solution problem x).
+
 (* The distance condition selects the points covered by speed_bound_near. *)
 Context (speed_bound : forall s : R, s \in ode_interval problem ->
   `|s - start| <= step -> `|f s (x s)| <= V).
@@ -615,8 +619,7 @@ apply: ler_wpM2l.
 - by apply: stage_remainder.
 Qed.
 
-(* A speed bound on the whole step gives an explicit cubic error bound. *)
-Lemma rk2_local_error : 0 < step -> K_2_in_domain step start (x start) ->
+Local Lemma rk2_local_error_for_solution : 0 < step -> K_2_in_domain step start (x start) ->
   `|x (start + step) - rk2_step coeffs problem step start (x start)| <=
     (L_partials * (1 + V) ^+ 2 + `|f_x start (x start)| * (L_f * (1 + V)) +
      `|beta| * (L_partials * (`|p| + `|q| * V) ^+ 2)) * step ^+ 3.
@@ -640,21 +643,45 @@ apply: le_trans.
     by rewrite subrr normr0.
 Qed.
 
+End ExactSolution.
+
+(* A speed bound on the whole step gives an explicit cubic error bound. *)
+Lemma rk2_local_error :
+  exists2 x : R -> R, ode_solution problem x &
+    (forall s : R, s \in ode_interval problem ->
+      `|s - start| <= step -> `|f s (x s)| <= V) ->
+    0 < step -> K_2_in_domain step start (x start) ->
+    `|x (start + step) - rk2_step coeffs problem step start (x start)| <=
+      (L_partials * (1 + V) ^+ 2 + `|f_x start (x start)| * (L_f * (1 + V)) +
+       `|beta| * (L_partials * (`|p| + `|q| * V) ^+ 2)) * step ^+ 3.
+Proof.
+have [x solution] : exists x : R -> R, ode_solution problem x.
+- apply: ode_solution_exists.
+exists x.
+- exact: solution.
+move=> speed_bound step_pos stage.
+by apply: rk2_local_error_for_solution.
+Qed.
+
 End OneStepError.
 
 Section LocalErrorBound.
 
 Context (R : realType) (coeffs : rk2_coefficients R) (problem : ode R).
 Context (rk2_conditions : rk2_local_error_conditions coeffs problem).
-Context (x : R -> R) (solution : ode_solution problem x).
 Context (t : R) (ht : t \in ode_interval problem).
 
 (* The same constant bounds every sufficiently small admissible step. *)
 Lemma rk2_local_error_bound :
-  exists2 C : R, 0 < C & exists2 delta : R, 0 < delta & forall h : R,
-    0 < h -> h <= delta -> t + h \in ode_interval problem -> K_2_in_domain coeffs problem h t (x t) ->
-    `|x (t + h) - rk2_step coeffs problem h t (x t)| <= C * h ^+ 3.
+  exists2 x : R -> R, ode_solution problem x &
+    exists2 C : R, 0 < C & exists2 delta : R, 0 < delta & forall h : R,
+      0 < h -> h <= delta -> t + h \in ode_interval problem -> K_2_in_domain coeffs problem h t (x t) ->
+      `|x (t + h) - rk2_step coeffs problem h t (x t)| <= C * h ^+ 3.
 Proof.
+have [x solution] : exists x : R -> R, ode_solution problem x.
+- apply: ode_solution_exists.
+exists x.
+- exact: solution.
 have [delta delta_pos [V V_ge0 speed]] : exists2 delta : R, 0 < delta &
     exists2 V : R, 0 <= V & forall s : R, s \in ode_interval problem ->
       `|s - t| <= delta -> `|ode_f problem s (x s)| <= V.
@@ -664,13 +691,13 @@ have [delta delta_pos [V V_ge0 speed]] : exists2 delta : R, 0 < delta &
   + exact: ht.
 move/rk2_f_lipschitz: (rk2_conditions) => [L_f L_f_ge0 f_lip].
 move/partials_lipschitz: (rk2_conditions) => [L_partials L_partials_ge0 partials_lip].
-pose C := exact_constant problem x L_f L_partials V t +
+pose C := exact_constant problem L_f L_partials V x t +
   `|rk2_beta coeffs| * stage_constant coeffs L_partials V.
 exists (Num.max 1 C).
 - by rewrite lt_max ltr01.
 exists delta => // h h_pos h_small he stage.
 have bound : `|x (t + h) - rk2_step coeffs problem h t (x t)| <= C * h ^+ 3.
-- apply: rk2_local_error => //.
+- apply: rk2_local_error_for_solution => //.
   move=> s hs dist.
   apply: speed => //.
   apply: le_trans.
