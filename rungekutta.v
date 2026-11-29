@@ -1,6 +1,6 @@
 From mathcomp Require Import boot order ssralg ssrnum interval interval_inference.
 From mathcomp Require Import classical_sets functions reals filter.
-From mathcomp Require Import topology normedtype derive realfun.
+From mathcomp Require Import topology normedtype derive realfun landau.
 
 Require Export ode.
 Require Import norm_bounds.
@@ -478,13 +478,6 @@ Section NumericalTaylor.
 
 Local Definition stage_constant : R := L_partials * (`|p| + `|q| * V) ^+ 2.
 
-Local Lemma stage_constant_ge0 : 0 <= stage_constant.
-Proof.
-apply: mulr_ge0.
-- exact: L_partials_ge0.
-- exact: sqr_ge0.
-Qed.
-
 Let stage_linear (h t : R) : R :=
   velocity t + f_t t (x t) * (p * h) + f_x t (x t) * (q * h * velocity t).
 
@@ -579,33 +572,42 @@ Qed.
 
 End LocalBounds.
 
-(* At each starting time, one constant works for every sufficiently small
-   positive step whose endpoint and second stage are in their domains. *)
+(* The one-step error is cubic as admissible positive steps tend to zero. *)
 Lemma rk2_local_error (t : R) : t \in ode_interval problem ->
-  exists2 C : R, 0 <= C & exists2 delta : R, 0 < delta & forall h : R,
-    0 < h -> h <= delta -> t + h \in ode_interval problem -> K_2_in_domain h t (x t) ->
-    `|x (t + h) - rk2_step h t (x t)| <= C * h ^+ 3.
+  (fun h => x (t + h) - rk2_step h t (x t)) =O_
+    (within [set h : R | [ /\ 0 < h, t + h \in ode_interval problem & K_2_in_domain h t (x t)]]
+            (nbhs (0 : R))) (fun h => h ^+ 3).
 Proof.
 move=> ht.
 move: (speed_bound_near ht) => [delta delta_pos [V V_ge0 speed]].
 move: (rk2_f_lipschitz assumptions) => [L_f L_f_ge0 f_lip].
 move: partials_lipschitz => [L_partials L_partials_ge0 partials_lip].
-exists (exact_constant L_f L_partials V t + `|beta| * stage_constant L_partials V).
-- apply: addr_ge0.
-  + by apply: exact_constant_ge0.
-  + apply: mulr_ge0 => //.
-    by apply: stage_constant_ge0.
-exists delta => // h h_pos h_small he stage.
-apply: step_error => //.
-move=> s hs.
-apply: speed.
-- exact: (segment_in_interval ht he hs).
-- move: hs.
-  rewrite in_itv /= => /andP [ts se].
-  rewrite ger0_norm ?subr_ge0 //.
-  have dist_h : s - t <= h.
-  + by rewrite lerBlDr addrC.
-  exact: le_trans dist_h h_small.
+pose C := exact_constant L_f L_partials V t + `|beta| * stage_constant L_partials V.
+apply/eqO_exP.
+exists (Num.max 1 C).
+- by rewrite lt_max ltr01.
+rewrite near_withinE.
+apply/nbhs_normP.
+exists delta => // h h_small [h_pos he stage].
+change (is_true (`|0 - h| < delta)) in h_small.
+rewrite sub0r normrN (ger0_norm (ltW h_pos)) in h_small.
+have bound : `|x (t + h) - rk2_step h t (x t)| <= C * h ^+ 3.
+- apply: step_error => //.
+  move=> s hs.
+  apply: speed.
+  + exact: (segment_in_interval ht he hs).
+  + move: hs.
+    rewrite in_itv /= => /andP [ts se].
+    rewrite ger0_norm ?subr_ge0 //.
+    have dist_h : s - t <= h.
+    * by rewrite lerBlDr addrC.
+    by lra.
+rewrite /= normrX (ger0_norm (ltW h_pos)).
+apply: le_trans.
+- exact: bound.
+- apply: ler_wpM2r.
+  + by rewrite exprn_ge0 // ltW.
+  + by rewrite -/C le_max lexx orbT.
 Qed.
 
 End Solution.
