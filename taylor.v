@@ -256,7 +256,7 @@ Qed.
 End taylor_theorem.
 
 (* The degree-(n+1) Peano remainder bounds the error after degree n near a. *)
-Lemma taylor_expansion_bound (R : realType) (f : R -> R) (n : nat) (a : R) :
+Lemma taylor_expansion (R : realType) (f : R -> R) (n : nat) (a : R) :
   derivable (f^`(n)) a 1 ->
   (forall d : nat, (d < n)%N -> \forall x \near a, derivable (f^`(d)) x 1) ->
   (fun x => f x - taylor_sum f n a x) =O_ (nbhs a) (fun x => (x - a)^+n.+1).

@@ -258,29 +258,25 @@ Local Lemma rk2_taylor_bound (g : R -> R) (n : nat) (a y M : R)
   `|g y - taylor_sum g n a y| <= M * `|y - a| ^+ n.+1.
 Proof.
 move=> a_in y_in dg bound.
-have [xi xi_in expansion] :
-    exists2 xi : R, xi \in I &
-      g y = taylor_sum g n a y + g^`(n.+1) xi / n.+1`!%:R * (y - a)^+n.+1.
-- apply: taylor_expansion_lagrange.
+have rem : `|g y - taylor_sum g n a y| <= M / n.+1`!%:R * `|y - a| ^+ n.+1.
+- apply: taylor_expansion_bound.
   + exact: a_in.
   + exact: dg.
   + exact: y_in.
-rewrite expansion addrAC subrr add0r.
-rewrite normrM normf_div normrX normr_nat.
-apply: ler_wpM2r.
-- apply: exprn_ge0.
-  exact: normr_ge0.
-rewrite ler_pdivrMr.
-- by rewrite ltr0n fact_gt0.
-have derivative_bound : `|g^`(n.+1) xi| <= M.
-- apply: bound.
-  exact: xi_in.
-have fact_ge1 : 1 <= n.+1`!%:R :> R.
-- by rewrite ler1n fact_gt0.
-have M_ge0 : 0 <= M.
-- apply: norm_bound_ge0.
-  exact: derivative_bound.
-by nra.
+  + exact: bound.
+apply: le_trans.
+- exact: rem.
+- apply: ler_wpM2r.
+  + apply: exprn_ge0.
+    exact: normr_ge0.
+  + rewrite ler_pdivrMr ?ltr0n ?fact_gt0 //.
+    have fact_ge1 : 1 <= n.+1`!%:R :> R.
+    * by rewrite ler1n fact_gt0.
+    have M_ge0 : 0 <= M.
+    * apply: norm_bound_ge0.
+      apply: bound.
+      exact: a_in.
+    by nra.
 Qed.
 
 Local Lemma lipschitz_of_derivative_bound_on_interval (g : R -> R) (M : R)
