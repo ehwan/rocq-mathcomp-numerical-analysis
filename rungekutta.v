@@ -334,7 +334,7 @@ Let x'' (t : R) : R := f_t t (x t) + f_x t (x t) * x' t.
 Let Phi (h t : R) : R := x' t + h / 2 * x'' t.
 
 (* First-order Taylor estimate by two applications of the mean value theorem. *)
-Local Lemma f_taylor_1_remainder (t y s z : R) :
+Local Lemma f_taylor_1 (t y s z : R) :
   t \in f_domain_t -> y \in f_domain_x -> s \in f_domain_t -> z \in f_domain_x ->
   `|f s z - (f t y + f_t t y * (s - t) + f_x t y * (z - y))| <=
     L_partials * (`|s - t| + `|z - y|) ^+ 2.
@@ -467,7 +467,7 @@ Qed.
 
 (* The Euler remainder and the linear remainder for x' are quadratic.
    The mean value theorem turns the latter into a cubic one-step remainder. *)
-Local Lemma x_taylor_1_remainder (s : R) : s \in approximation_interval ->
+Local Lemma x_taylor_1 (s : R) : s \in approximation_interval ->
   `|x s - x t - x' t * (s - t)| <= L_x' * `|s - t| ^+ 2.
 Proof.
 move=> hs.
@@ -509,7 +509,7 @@ apply: addr_ge0.
   + exact: L_x'_ge0.
 Qed.
 
-Local Lemma x'_taylor_1_remainder (s : R) : s \in approximation_interval ->
+Local Lemma x'_taylor_1 (s : R) : s \in approximation_interval ->
   `|x' s - (x' t + x'' t * (s - t))| <= C_exact * `|s - t| ^+ 2.
 Proof.
 move=> hs.
@@ -519,7 +519,7 @@ pose dt := s - t.
 pose dy := x s - x t.
 pose linear := x' t + f_t t (x t) * dt + f_x t (x t) * dy.
 have field_bound : `|x' s - linear| <= L_partials * (`|dt| + `|dy|) ^+ 2.
-- by apply: f_taylor_1_remainder.
+- by apply: f_taylor_1.
 have first : `|x' s - linear| <= L_partials * (1 + M_x') ^+ 2 * `|dt| ^+ 2.
 - rewrite -mulrA -exprMn.
   apply: le_trans.
@@ -538,7 +538,7 @@ have second : `|f_x t (x t) * (dy - x' t * dt)| <=
 - apply: norm_product_bound.
   + apply: fx_bound.
     exact: t_in.
-  + apply: x_taylor_1_remainder.
+  + apply: x_taylor_1.
     exact: hs.
 have decomp : x' s - (x' t + x'' t * dt) =
     (x' s - linear) + f_x t (x t) * (dy - x' t * dt).
@@ -551,7 +551,7 @@ apply: norm_sum_bound.
 - exact: second.
 Qed.
 
-Local Lemma x_taylor_2_remainder : 0 <= h ->
+Local Lemma x_taylor_2 : 0 <= h ->
   `|x (t + h) - (x t + h * Phi h t)| <= C_exact * h ^+ 3.
 Proof.
 move=> h0.
@@ -582,7 +582,7 @@ rewrite rem slope.
 rewrite [h ^+ 3]exprSr mulrA.
 apply: norm_product_bound.
 - apply: le_trans.
-  + by apply: x'_taylor_1_remainder.
+  + by apply: x'_taylor_1.
   + apply: ler_wpM2l.
     * exact: C_exact_ge0.
     apply: lerXn2r.
@@ -597,7 +597,7 @@ Qed.
 Let K_2_taylor_1_approx : R :=
   x' t + f_t t (x t) * (p * h) + f_x t (x t) * (q * h * x' t).
 
-Local Lemma K_2_taylor_1_remainder : 0 <= h -> K_2_in_domain h t (x t) ->
+Local Lemma K_2_taylor_1 : 0 <= h -> K_2_in_domain h t (x t) ->
   `|K_2 coeffs problem h t (x t) - K_2_taylor_1_approx| <= C_K2 * h ^+ 2.
 Proof.
 move=> h0 [hs hz].
@@ -609,7 +609,7 @@ pose s := t + p * h.
 pose z := x t + q * h * x' t.
 have bound : `|f s z - (x' t + f_t t (x t) * (s - t) + f_x t (x t) * (z - x t))| <=
     L_partials * (`|s - t| + `|z - x t|) ^+ 2.
-- by apply: f_taylor_1_remainder.
+- by apply: f_taylor_1.
 rewrite /s [t + _ - t]addrAC subrr add0r in bound.
 rewrite /z [x t + _ - x t]addrAC subrr add0r in bound.
 apply: le_trans.
@@ -645,7 +645,7 @@ rewrite weights_sum order_t order_x.
 by field.
 Qed.
 
-Local Lemma rk2_step_taylor_2_remainder : 0 <= h -> K_2_in_domain h t (x t) ->
+Local Lemma rk2_step_taylor_2 : 0 <= h -> K_2_in_domain h t (x t) ->
   `|rk2_step coeffs problem h t (x t) - (x t + h * Phi h t)| <= `|beta| * C_K2 * h ^+ 3.
 Proof.
 move=> h0 stage.
@@ -663,7 +663,7 @@ rewrite !normrM [`|h|]ger0_norm //.
 rewrite factor.
 apply: ler_wpM2l.
 - by apply: mulr_ge0.
-- by apply: K_2_taylor_1_remainder.
+- by apply: K_2_taylor_1.
 Qed.
 
 (* D is uniform in the start time and step size. *)
@@ -684,9 +684,9 @@ have bound : `|x (t + h) - center| + `|center - rk2_step coeffs problem h t (x t
     (C_exact + `|beta| * C_K2) * h ^+ 3.
 - rewrite mulrDl.
   apply: lerD.
-  + by apply: x_taylor_2_remainder.
+  + by apply: x_taylor_2.
   + rewrite distrC.
-    apply: rk2_step_taylor_2_remainder.
+    apply: rk2_step_taylor_2.
     * exact: h_ge0.
     * exact: stage.
 apply: le_trans.
