@@ -110,10 +110,23 @@ Proof.
 rewrite /taylor_term.
 rewrite derive_val !fctE.
 rewrite derive1Sn.
+(* rewrite factS natrM. *)
+rewrite !(scaler0,subr0,addr0) /=.
+rewrite scaler1.
+rewrite scalerA.
+congr(_ * _).
+(* Set Printing Parentheses. *)
+rewrite -mulrA.
+congr(_ * _).
 rewrite factS natrM.
-rewrite /GRing.scale /=.
+rewrite invfM.
+rewrite mulrAC.
+rewrite mulVf //.
+rewrite div1r.
+by exact.
+(* rewrite /GRing.scale /=.
 by field.
-Qed.
+Qed. *)
 
 Lemma derive_taylor_sum0 (x : R) : 'D_1 T_(0) x = 0.
 Proof.
