@@ -16,7 +16,7 @@ From mathcomp Require Import ring_tactic field_tactic arithmetic_tactic.
 Local Open Scope ring_scope.
 Local Open Scope classical_set_scope.
 
-(* One explicit two-stage step from (t, y) to time t + h. *)
+(* One explicit two-stage step from (t, x) to time t + h. *)
 Record rk2_coefficients (R : realType) := {
   rk2_alpha : R;
   rk2_beta : R;
@@ -28,13 +28,13 @@ Section RK2.
 
 Context (R : realType) (coeffs : rk2_coefficients R) (problem : ode R).
 
-Local Definition K_1 (t y : R) : R := ode_f problem t y.
+Local Definition K_1 (t x : R) : R := ode_f problem t x.
 
-Local Definition K_2 (h t y : R) : R :=
-  ode_f problem (t + rk2_p coeffs * h) (y + rk2_q coeffs * h * K_1 t y).
+Local Definition K_2 (h t x : R) : R :=
+  ode_f problem (t + rk2_p coeffs * h) (x + rk2_q coeffs * h * K_1 t x).
 
-Definition rk2_step (h t y : R) : R :=
-  y + h * (rk2_alpha coeffs * K_1 t y + rk2_beta coeffs * K_2 h t y).
+Definition rk2_step (h t x : R) : R :=
+  x + h * (rk2_alpha coeffs * K_1 t x + rk2_beta coeffs * K_2 h t x).
 
 (* The n-th approximation at time n * h, starting with the ODE initial value. *)
 Fixpoint rk2_iterate (h : R) (n : nat) : R :=
@@ -57,18 +57,18 @@ Local Abbreviation q := (rk2_q coeffs).
 Local Abbreviation f := (ode_f problem).
 Local Abbreviation f_domain_t := (ode_f_domain_t problem).
 Local Abbreviation f_domain_x := (ode_f_domain_x problem).
-Local Abbreviation f_t := (fun t y : R => (fun s => f s y)^`() t).
-Local Abbreviation f_x := (fun t y : R => (f t)^`() y).
+Local Abbreviation f_t := (fun t x : R => (fun s => f s x)^`() t).
+Local Abbreviation f_x := (fun t x : R => (f t)^`() x).
 
 (* Admissibility of the shifted point where the second stage evaluates f. *)
-Definition K_2_in_domain (h t y : R) : Prop :=
-  t + p * h \in f_domain_t /\ y + q * h * K_1 problem t y \in f_domain_x.
+Definition K_2_in_domain (h t x : R) : Prop :=
+  t + p * h \in f_domain_t /\ x + q * h * K_1 problem t x \in f_domain_x.
 
 (* Distances in the time-state rectangle use the sum of coordinate distances. *)
 Definition lipschitz_on_f_domain (g : R -> R -> R) : Prop :=
-  exists2 L : R, 0 <= L & forall t y s z : R, t \in f_domain_t -> y \in f_domain_x ->
-    s \in f_domain_t -> z \in f_domain_x ->
-    `|g s z - g t y| <= L * (`|s - t| + `|z - y|).
+  exists2 L : R, 0 <= L & forall t x1 s x2 : R,
+    t \in f_domain_t -> x1 \in f_domain_x -> s \in f_domain_t -> x2 \in f_domain_x ->
+    `|g s x2 - g t x1| <= L * (`|s - t| + `|x2 - x1|).
 
 Record rk2_local_error_conditions : Type := {
   (* The weights match the first derivative and both terms in the second derivative. *)
@@ -84,10 +84,10 @@ Record rk2_local_error_conditions : Type := {
 
   (* Regularity of the ODE field on the time-state rectangle. *)
   rk2_f_lipschitz : lipschitz_on_f_domain f;
-  rk2_derivable_t : forall t y : R, t \in f_domain_t -> y \in f_domain_x ->
-    derivable (fun s => f s y) t 1;
-  rk2_derivable_x : forall t y : R, t \in f_domain_t -> y \in f_domain_x ->
-    derivable (f t) y 1;
+  rk2_derivable_t : forall t x : R, t \in f_domain_t -> x \in f_domain_x ->
+    derivable (fun s => f s x) t 1;
+  rk2_derivable_x : forall t x : R, t \in f_domain_t -> x \in f_domain_x ->
+    derivable (f t) x 1;
   rk2_ft_lipschitz : lipschitz_on_f_domain f_t;
   rk2_fx_lipschitz : lipschitz_on_f_domain f_x
 }.
@@ -96,35 +96,35 @@ Context (rk2_conditions : rk2_local_error_conditions).
 
 Local Abbreviation T := (rk2_max_time rk2_conditions).
 
-(* For d = |s - t| + |z - y|, both partial derivatives have the same
+(* For d = |s - t| + |x2 - x1|, both partial derivatives have the same
    Lipschitz constant on the rectangle.
-   f_t(s, z) = f_t(t, y) + O(d) and f_x(s, z) = f_x(t, y) + O(d). *)
+   f_t(s, x2) = f_t(t, x1) + O(d) and f_x(s, x2) = f_x(t, x1) + O(d). *)
 Local Lemma partials_lipschitz :
-  exists2 L : R, 0 <= L & forall t y s z : R, t \in f_domain_t -> y \in f_domain_x ->
-    s \in f_domain_t -> z \in f_domain_x ->
-    `|f_t s z - f_t t y| <= L * (`|s - t| + `|z - y|) /\
-    `|f_x s z - f_x t y| <= L * (`|s - t| + `|z - y|).
+  exists2 L : R, 0 <= L & forall t x1 s x2 : R,
+    t \in f_domain_t -> x1 \in f_domain_x -> s \in f_domain_t -> x2 \in f_domain_x ->
+    `|f_t s x2 - f_t t x1| <= L * (`|s - t| + `|x2 - x1|) /\
+    `|f_x s x2 - f_x t x1| <= L * (`|s - t| + `|x2 - x1|).
 Proof.
 move/rk2_ft_lipschitz: (rk2_conditions) => [L_t L_t_ge0 ft_lip].
 move/rk2_fx_lipschitz: (rk2_conditions) => [L_x L_x_ge0 fx_lip].
 exists (Num.max L_t L_x).
 - by rewrite le_max L_t_ge0.
-move=> t y s z ht hy hs hz.
+move=> t x1 s x2 ht hx1 hs hx2.
 split.
 - apply: le_trans.
   + apply: ft_lip.
     * exact: ht.
-    * exact: hy.
+    * exact: hx1.
     * exact: hs.
-    * exact: hz.
+    * exact: hx2.
   + apply: ler_wpM2r => //.
     by rewrite le_max lexx.
 - apply: le_trans.
   + apply: fx_lip.
     * exact: ht.
-    * exact: hy.
+    * exact: hx1.
     * exact: hs.
-    * exact: hz.
+    * exact: hx2.
   + apply: ler_wpM2r => //.
     by rewrite le_max lexx orbT.
 Qed.
@@ -231,14 +231,14 @@ Context (fx_bound : forall s : R, s \in approximation_interval -> `|f_x s (x s)|
 
 Context (L_f L_partials : R) (L_f_ge0 : 0 <= L_f) (L_partials_ge0 : 0 <= L_partials).
 Context (f_lip :
-  forall t y s z : R, t \in f_domain_t -> y \in f_domain_x ->
-    s \in f_domain_t -> z \in f_domain_x ->
-    `|f s z - f t y| <= L_f * (`|s - t| + `|z - y|)).
+  forall t x1 s x2 : R,
+    t \in f_domain_t -> x1 \in f_domain_x -> s \in f_domain_t -> x2 \in f_domain_x ->
+    `|f s x2 - f t x1| <= L_f * (`|s - t| + `|x2 - x1|)).
 Context (partials_lip :
-  forall t y s z : R, t \in f_domain_t -> y \in f_domain_x ->
-    s \in f_domain_t -> z \in f_domain_x ->
-    `|f_t s z - f_t t y| <= L_partials * (`|s - t| + `|z - y|) /\
-    `|f_x s z - f_x t y| <= L_partials * (`|s - t| + `|z - y|)).
+  forall t x1 s x2 : R,
+    t \in f_domain_t -> x1 \in f_domain_x -> s \in f_domain_t -> x2 \in f_domain_x ->
+    `|f_t s x2 - f_t t x1| <= L_partials * (`|s - t| + `|x2 - x1|) /\
+    `|f_x s x2 - f_x t x1| <= L_partials * (`|s - t| + `|x2 - x1|)).
 
 Let L_x' : R := L_f * (1 + M_x').
 Let C_exact : R := L_partials * (1 + M_x') ^+ 2 + M_fx * L_x'.
@@ -338,30 +338,30 @@ Qed.
 Let x'' (t : R) : R := f_t t (x t) + f_x t (x t) * x' t.
 Let Phi (h t : R) : R := x' t + h / 2 * x'' t.
 
-(* f(s, z) = f(t, y) + f_t(t, y) * (s - t) + f_x(t, y) * (z - y)
-              + O((|s - t| + |z - y|)^2). *)
-Local Lemma f_taylor_1 (t y s z : R) :
-  t \in f_domain_t -> y \in f_domain_x -> s \in f_domain_t -> z \in f_domain_x ->
-  `|f s z - (f t y + f_t t y * (s - t) + f_x t y * (z - y))| <=
-    L_partials * (`|s - t| + `|z - y|) ^+ 2.
+(* f(s, x2) = f(t, x1) + f_t(t, x1) * (s - t) + f_x(t, x1) * (x2 - x1)
+              + O((|s - t| + |x2 - x1|)^2). *)
+Local Lemma f_taylor_1 (t x1 s x2 : R) :
+  t \in f_domain_t -> x1 \in f_domain_x -> s \in f_domain_t -> x2 \in f_domain_x ->
+  `|f s x2 - (f t x1 + f_t t x1 * (s - t) + f_x t x1 * (x2 - x1))| <=
+    L_partials * (`|s - t| + `|x2 - x1|) ^+ 2.
 Proof.
-move=> ht hy hs hz.
+move=> ht hx1 hs hx2.
 have [u [hu du et]] : exists u : R, [ /\ u \in f_domain_t,
-    `|u - t| <= `|s - t| & f s z - f t z = f_t u z * (s - t)].
-- have deriv : {in f_domain_t, forall r : R, is_derive r 1 (fun u : R => f u z) (f_t r z)}.
+    `|u - t| <= `|s - t| & f s x2 - f t x2 = f_t u x2 * (s - t)].
+- have deriv : {in f_domain_t, forall r : R, is_derive r 1 (fun u : R => f u x2) (f_t r x2)}.
   + move=> r hr.
     rewrite derive1E.
     apply: derivableP.
     apply: rk2_derivable_t.
     * exact: rk2_conditions.
     * exact: hr.
-    * exact: hz.
+    * exact: hx2.
   move/secant_from: deriv => secant.
   apply: secant.
   + exact: ht.
   + exact: hs.
 have [w [hw dw ex]] : exists w : R, [ /\ w \in f_domain_x,
-    `|w - y| <= `|z - y| & f t z - f t y = f_x t w * (z - y)].
+    `|w - x1| <= `|x2 - x1| & f t x2 - f t x1 = f_x t w * (x2 - x1)].
 - have deriv : {in f_domain_x, forall r : R, is_derive r 1 (f t) (f_x t r)}.
   + move=> r hr.
     rewrite derive1E.
@@ -372,26 +372,26 @@ have [w [hw dw ex]] : exists w : R, [ /\ w \in f_domain_x,
     * exact: hr.
   move/secant_from: deriv => secant.
   apply: secant.
-  + exact: hy.
-  + exact: hz.
-pose dist := `|s - t| + `|z - y|.
-have bt : `|f_t u z - f_t t y| <= L_partials * dist.
+  + exact: hx1.
+  + exact: hx2.
+pose dist := `|s - t| + `|x2 - x1|.
+have bt : `|f_t u x2 - f_t t x1| <= L_partials * dist.
 - apply: le_trans.
   + apply: proj1.
     apply: partials_lip.
     * exact: ht.
-    * exact: hy.
+    * exact: hx1.
     * exact: hu.
-    * exact: hz.
+    * exact: hx2.
   + apply: ler_wpM2l.
     * exact: L_partials_ge0.
     * by rewrite /dist lerD2r.
-have bx : `|f_x t w - f_x t y| <= L_partials * dist.
+have bx : `|f_x t w - f_x t x1| <= L_partials * dist.
 - apply: le_trans.
   + apply: proj2.
     apply: partials_lip.
     * exact: ht.
-    * exact: hy.
+    * exact: hx1.
     * exact: ht.
     * exact: hw.
   + rewrite subrr normr0 add0r.
@@ -400,12 +400,12 @@ have bx : `|f_x t w - f_x t y| <= L_partials * dist.
     * apply: le_trans.
       -- exact: dw.
       -- by rewrite /dist lerDr //.
-have decomp : f s z - (f t y + f_t t y * (s - t) + f_x t y * (z - y)) =
-    (f_t u z - f_t t y) * (s - t) + (f_x t w - f_x t y) * (z - y).
+have decomp : f s x2 - (f t x1 + f_t t x1 * (s - t) + f_x t x1 * (x2 - x1)) =
+    (f_t u x2 - f_t t x1) * (s - t) + (f_x t w - f_x t x1) * (x2 - x1).
 - rewrite !mulrBl.
   rewrite -et -ex.
   by ring.
-have dist2 : L_partials * dist ^+ 2 = L_partials * dist * `|s - t| + L_partials * dist * `|z - y|.
+have dist2 : L_partials * dist ^+ 2 = L_partials * dist * `|s - t| + L_partials * dist * `|x2 - x1|.
 - rewrite /dist.
   by ring.
 rewrite decomp dist2.
@@ -525,9 +525,9 @@ move=> hs.
 move/solution_at: (t_in) => [tt xt _].
 move/solution_at: (hs) => [ts xs _].
 pose dt := s - t.
-pose dy := x s - x t.
-pose linear := x' t + f_t t (x t) * dt + f_x t (x t) * dy.
-have field_bound : `|x' s - linear| <= L_partials * (`|dt| + `|dy|) ^+ 2.
+pose dx := x s - x t.
+pose linear := x' t + f_t t (x t) * dt + f_x t (x t) * dx.
+have field_bound : `|x' s - linear| <= L_partials * (`|dt| + `|dx|) ^+ 2.
 - by apply: f_taylor_1.
 have first : `|x' s - linear| <= L_partials * (1 + M_x') ^+ 2 * `|dt| ^+ 2.
 - rewrite -mulrA -exprMn.
@@ -542,7 +542,7 @@ have first : `|x' s - linear| <= L_partials * (1 + M_x') ^+ 2 * `|dt| ^+ 2.
     * rewrite mulrDl mul1r lerD2l.
       apply: x_lipschitz.
       exact: hs.
-have second : `|f_x t (x t) * (dy - x' t * dt)| <=
+have second : `|f_x t (x t) * (dx - x' t * dt)| <=
     M_fx * (L_x' * `|dt| ^+ 2).
 - apply: norm_product_bound.
   + apply: fx_bound.
@@ -550,7 +550,7 @@ have second : `|f_x t (x t) * (dy - x' t * dt)| <=
   + apply: x_taylor_1.
     exact: hs.
 have decomp : x' s - (x' t + x'' t * dt) =
-    (x' s - linear) + f_x t (x t) * (dy - x' t * dt).
+    (x' s - linear) + f_x t (x t) * (dx - x' t * dt).
 - rewrite /linear /x''.
   by ring.
 rewrite -/dt decomp.
@@ -611,18 +611,19 @@ Let K_2_taylor_1_approx : R :=
 Local Lemma K_2_taylor_1 : 0 <= h -> K_2_in_domain h t (x t) ->
   `|K_2 coeffs problem h t (x t) - K_2_taylor_1_approx| <= C_K2 * h ^+ 2.
 Proof.
-move=> h0 [hs hz].
+move=> h0 [hs hx_stage].
 move/solution_at: (t_in) => [tt xt _].
 have speed : `|x' t| <= M_x'.
 - apply: speed_bound.
   exact: t_in.
 pose s := t + p * h.
-pose z := x t + q * h * x' t.
-have bound : `|f s z - (x' t + f_t t (x t) * (s - t) + f_x t (x t) * (z - x t))| <=
-    L_partials * (`|s - t| + `|z - x t|) ^+ 2.
+pose x_stage := x t + q * h * x' t.
+have bound :
+    `|f s x_stage - (x' t + f_t t (x t) * (s - t) + f_x t (x t) * (x_stage - x t))| <=
+    L_partials * (`|s - t| + `|x_stage - x t|) ^+ 2.
 - by apply: f_taylor_1.
 rewrite /s [t + _ - t]addrAC subrr add0r in bound.
-rewrite /z [x t + _ - x t]addrAC subrr add0r in bound.
+rewrite /x_stage [x t + _ - x t]addrAC subrr add0r in bound.
 apply: le_trans.
 - exact: bound.
 - rewrite /C_K2 -[(L_partials * _) * _]mulrA -exprMn.
@@ -749,30 +750,30 @@ apply: addr_ge0.
   + exact: (rk2_max_time_ge0 rk2_conditions).
 Qed.
 
-(* A starting error |y - z| can grow by at most h * L * |y - z| in one step.
+(* A starting error |x1 - x2| can grow by at most h * L * |x1 - x2| in one step.
    Both starting states and both second-stage points must lie in the rectangle. *)
-Local Lemma rk2_step_stable (h t y z : R) :
+Local Lemma rk2_step_stable (h t x1 x2 : R) :
   0 <= h -> h <= T -> t \in f_domain_t ->
-  y \in f_domain_x -> z \in f_domain_x ->
-  K_2_in_domain h t y -> K_2_in_domain h t z ->
-  `|rk2_step coeffs problem h t y - rk2_step coeffs problem h t z| <=
-    (1 + h * L) * `|y - z|.
+  x1 \in f_domain_x -> x2 \in f_domain_x ->
+  K_2_in_domain h t x1 -> K_2_in_domain h t x2 ->
+  `|rk2_step coeffs problem h t x1 - rk2_step coeffs problem h t x2| <=
+    (1 + h * L) * `|x1 - x2|.
 Proof.
-move=> h0 hT ht hy hz [hs hy2] [_ hz2].
+move=> h0 hT ht hx1 hx2 [hs hx1_stage] [_ hx2_stage].
 have same_time (s u v : R) : s \in f_domain_t -> u \in f_domain_x -> v \in f_domain_x ->
     `|f s u - f s v| <= L_f * `|u - v|.
 - move=> hs' hu hv.
   have bound : `|f s u - f s v| <= L_f * (`|s - s| + `|u - v|).
   + by apply: f_lip.
   by rewrite subrr normr0 add0r in bound.
-have first_stage : `|K_1 problem t y - K_1 problem t z| <= L_f * `|y - z|.
+have first_stage : `|K_1 problem t x1 - K_1 problem t x2| <= L_f * `|x1 - x2|.
 - by apply: same_time.
 pose shift (u : R) := u + q * h * K_1 problem t u.
-have shift_difference : shift y - shift z =
-    (y - z) + (q * h) * (K_1 problem t y - K_1 problem t z).
+have shift_difference : shift x1 - shift x2 =
+    (x1 - x2) + (q * h) * (K_1 problem t x1 - K_1 problem t x2).
 - rewrite /shift.
   by ring.
-have shift_bound : `|shift y - shift z| <= stage_amplification * `|y - z|.
+have shift_bound : `|shift x1 - shift x2| <= stage_amplification * `|x1 - x2|.
 - rewrite shift_difference /stage_amplification mulrDl mul1r.
   rewrite -[X in _ <= _ + X]mulrA.
   apply: norm_sum_bound.
@@ -781,25 +782,25 @@ have shift_bound : `|shift y - shift z| <= stage_amplification * `|y - z|.
     * rewrite normrM [`|h|]ger0_norm //.
       by apply: ler_wpM2l.
     * exact: first_stage.
-have second_stage : `|K_2 coeffs problem h t y - K_2 coeffs problem h t z| <=
-    L_f * stage_amplification * `|y - z|.
-- change (`|f (t + p * h) (shift y) - f (t + p * h) (shift z)| <=
-    L_f * stage_amplification * `|y - z|).
+have second_stage : `|K_2 coeffs problem h t x1 - K_2 coeffs problem h t x2| <=
+    L_f * stage_amplification * `|x1 - x2|.
+- change (`|f (t + p * h) (shift x1) - f (t + p * h) (shift x2)| <=
+    L_f * stage_amplification * `|x1 - x2|).
   rewrite -[X in _ <= X]mulrA.
   apply: le_trans.
   + apply: same_time.
     * exact: hs.
-    * exact: hy2.
-    * exact: hz2.
+    * exact: hx1_stage.
+    * exact: hx2_stage.
   + by apply: ler_wpM2l.
-have difference : rk2_step coeffs problem h t y - rk2_step coeffs problem h t z =
-    (y - z) + h * (alpha * (K_1 problem t y - K_1 problem t z) +
-    beta * (K_2 coeffs problem h t y - K_2 coeffs problem h t z)).
+have difference : rk2_step coeffs problem h t x1 - rk2_step coeffs problem h t x2 =
+    (x1 - x2) + h * (alpha * (K_1 problem t x1 - K_1 problem t x2) +
+    beta * (K_2 coeffs problem h t x1 - K_2 coeffs problem h t x2)).
 - rewrite /rk2_step.
   by ring.
-have step_factor : (1 + h * L) * `|y - z| =
-    `|y - z| + h * (`|alpha| * (L_f * `|y - z|) +
-    `|beta| * (L_f * stage_amplification * `|y - z|)).
+have step_factor : (1 + h * L) * `|x1 - x2| =
+    `|x1 - x2| + h * (`|alpha| * (L_f * `|x1 - x2|) +
+    `|beta| * (L_f * stage_amplification * `|x1 - x2|)).
 - rewrite /L.
   by ring.
 rewrite difference step_factor.
@@ -819,16 +820,16 @@ Qed.
 (* The extra unit in the exponent absorbs the new cubic defect at each step. *)
 Let global_error_bound (h t : R) : R := D * h ^+ 2 * expR ((L + 1) * t).
 
-(* If |y - x(t)| <= global_error_bound(h, t), then
-   rk2_step(h, t, y) = x(t + h) + O(h^2),
+(* If |x_num - x(t)| <= global_error_bound(h, t), then
+   rk2_step(h, t, x_num) = x(t + h) + O(h^2),
    with error bounded by global_error_bound(h, t + h). *)
-Local Lemma rk2_global_error_step (h t y : R) :
+Local Lemma rk2_global_error_step (h t x_num : R) :
   0 < h -> t \in approximation_interval -> t + h \in approximation_interval ->
-  y \in f_domain_x -> K_2_in_domain h t (x t) -> K_2_in_domain h t y ->
-  `|y - x t| <= global_error_bound h t ->
-  `|rk2_step coeffs problem h t y - x (t + h)| <= global_error_bound h (t + h).
+  x_num \in f_domain_x -> K_2_in_domain h t (x t) -> K_2_in_domain h t x_num ->
+  `|x_num - x t| <= global_error_bound h t ->
+  `|rk2_step coeffs problem h t x_num - x (t + h)| <= global_error_bound h (t + h).
 Proof.
-move=> h_pos ht he hy exact_stage numerical_stage ih.
+move=> h_pos ht he hx_num exact_stage numerical_stage ih.
 have /andP [t0 _] : 0 <= t <= T.
 - by move: ht; rewrite in_itv.
 have /andP [_ endT] : 0 <= t + h <= T.
@@ -841,8 +842,8 @@ have L0 : 0 <= L.
 - exact: L_ge0.
 have amplification_ge0 : 0 <= 1 + h * L.
 - by nra.
-have stable : `|rk2_step coeffs problem h t y - rk2_step coeffs problem h t (x t)| <=
-    (1 + h * L) * `|y - x t|.
+have stable : `|rk2_step coeffs problem h t x_num - rk2_step coeffs problem h t (x t)| <=
+    (1 + h * L) * `|x_num - x t|.
 - apply: rk2_step_stable => //.
   + apply: ode_interval_in_domain_t.
     by apply: approximation_interval_subset.
@@ -851,11 +852,11 @@ have stable : `|rk2_step coeffs problem h t y - rk2_step coeffs problem h t (x t
 have defect : `|rk2_step coeffs problem h t (x t) - x (t + h)| <= D * h ^+ 3.
 - rewrite distrC.
   by apply: rk2_local_error.
-have triangle : `|rk2_step coeffs problem h t y - x (t + h)| <=
-    `|rk2_step coeffs problem h t y - rk2_step coeffs problem h t (x t)| +
+have triangle : `|rk2_step coeffs problem h t x_num - x (t + h)| <=
+    `|rk2_step coeffs problem h t x_num - rk2_step coeffs problem h t (x t)| +
     `|rk2_step coeffs problem h t (x t) - x (t + h)|.
 - exact: ler_distD.
-have propagated : `|rk2_step coeffs problem h t y - x (t + h)| <=
+have propagated : `|rk2_step coeffs problem h t x_num - x (t + h)| <=
     (1 + h * L) * global_error_bound h t + D * h ^+ 3.
 - apply: le_trans.
   + exact: triangle.
@@ -936,7 +937,7 @@ have accumulated :
     * move=> k kn.
       apply: admissible.
       by rewrite ltnS ltnW.
-    have [hy exact_stage numerical_stage] :
+    have [hx_num exact_stage numerical_stage] :
         [ /\ rk2_iterate coeffs problem h n \in f_domain_x,
           K_2_in_domain h (n%:R * h) (x (n%:R * h)) &
           K_2_in_domain h (n%:R * h) (rk2_iterate coeffs problem h n)].
