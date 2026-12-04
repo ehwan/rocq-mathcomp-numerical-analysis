@@ -96,7 +96,9 @@ Context (rk2_conditions : rk2_local_error_conditions).
 
 Local Abbreviation T := (rk2_max_time rk2_conditions).
 
-(* A single Lipschitz constant controls both partial derivatives on the rectangle. *)
+(* For d = |s - t| + |z - y|, both partial derivatives have the same
+   Lipschitz constant on the rectangle.
+   f_t(s, z) = f_t(t, y) + O(d) and f_x(s, z) = f_x(t, y) + O(d). *)
 Local Lemma partials_lipschitz :
   exists2 L : R, 0 <= L & forall t y s z : R, t \in f_domain_t -> y \in f_domain_x ->
     s \in f_domain_t -> z \in f_domain_x ->
@@ -157,8 +159,8 @@ apply: between_in_interval.
 - by move: ht; rewrite in_itv.
 Qed.
 
-(* The solution is bounded on the compact approximation interval. Applying
-   the Lipschitz estimates from the initial point gives bounds for the field. *)
+(* The Lipschitz estimates from the initial point give
+   x'(s) = O(1) and f_x(s, x(s)) = O(1) uniformly on [0, T]. *)
 Local Lemma solution_bounds (x : R -> R) : ode_solution problem x ->
   exists M_x' M_fx : R, [ /\ 0 <= M_x', 0 <= M_fx,
     (forall s : R, s \in approximation_interval -> `|f s (x s)| <= M_x') &
@@ -243,9 +245,11 @@ Let C_exact : R := L_partials * (1 + M_x') ^+ 2 + M_fx * L_x'.
 Let C_K2 : R := L_partials * (`|p| + `|q| * M_x') ^+ 2.
 Let D : R := Num.max 1 (C_exact + `|beta| * C_K2).
 
+(* D >= 1 gives a positive coefficient for the global O(h^2) error bound. *)
 Local Lemma D_gt0 : 0 < D.
 Proof. by rewrite /D lt_max ltr01. Qed.
 
+(* The coefficient D is nonnegative, so D * h^2 is nonnegative. *)
 Local Lemma D_ge0 : 0 <= D.
 Proof.
 apply: ltW.
@@ -254,7 +258,8 @@ Qed.
 
 Section OneStepEstimates.
 
-(* The secant slope is a derivative between the two endpoints, in either order. *)
+(* g(b) = g(a) + dg(c) * (b - a) for an intermediate c, with
+   |c - a| <= |b - a| in either endpoint order. *)
 Local Lemma secant_from (g dg : R -> R) (I : interval R) (a b : R) :
   {in I, forall s : R, is_derive s 1 g (dg s)} -> a \in I -> b \in I ->
   exists c : R, [ /\ c \in I, `|c - a| <= `|b - a| & g b - g a = dg c * (b - a)].
@@ -333,7 +338,8 @@ Qed.
 Let x'' (t : R) : R := f_t t (x t) + f_x t (x t) * x' t.
 Let Phi (h t : R) : R := x' t + h / 2 * x'' t.
 
-(* First-order Taylor estimate by two applications of the mean value theorem. *)
+(* f(s, z) = f(t, y) + f_t(t, y) * (s - t) + f_x(t, y) * (z - y)
+              + O((|s - t| + |z - y|)^2). *)
 Local Lemma f_taylor_1 (t y s z : R) :
   t \in f_domain_t -> y \in f_domain_x -> s \in f_domain_t -> z \in f_domain_x ->
   `|f s z - (f t y + f_t t y * (s - t) + f_x t y * (z - y))| <=
@@ -412,8 +418,7 @@ apply: norm_sum_bound.
   + exact: lexx.
 Qed.
 
-(* A speed bound controls displacement. Applying the Lipschitz bound for f
-   to that displacement then controls the variation of x'. *)
+(* The Lipschitz coefficient for x', L_f * (1 + M_x'), is nonnegative. *)
 Local Lemma L_x'_ge0 : 0 <= L_x'.
 Proof.
 apply: mulr_ge0.
@@ -425,6 +430,7 @@ Context (t h : R).
 Context (t_in : t \in approximation_interval).
 Context (end_in : t + h \in approximation_interval).
 
+(* x(s) = x(t) + O(|s - t|), with the speed bound M_x' as coefficient. *)
 Local Lemma x_lipschitz (s : R) : s \in approximation_interval ->
   `|x s - x t| <= M_x' * `|s - t|.
 Proof.
@@ -445,6 +451,8 @@ apply: norm_product_bound.
 - exact: lexx.
 Qed.
 
+(* x'(s) = x'(t) + O(|s - t|) by applying the Lipschitz bound for f
+   to the change in both time and solution. *)
 Local Lemma x'_lipschitz (s : R) : s \in approximation_interval ->
   `|x' s - x' t| <= L_x' * `|s - t|.
 Proof.
@@ -465,8 +473,7 @@ apply: le_trans.
   exact: hs.
 Qed.
 
-(* The Euler remainder and the linear remainder for x' are quadratic.
-   The mean value theorem turns the latter into a cubic one-step remainder. *)
+(* x(s) = x(t) + x'(t) * (s - t) + O(|s - t|^2). *)
 Local Lemma x_taylor_1 (s : R) : s \in approximation_interval ->
   `|x s - x t - x' t * (s - t)| <= L_x' * `|s - t| ^+ 2.
 Proof.
@@ -498,6 +505,7 @@ apply: le_trans.
   + exact: du.
 Qed.
 
+(* C_exact is a nonnegative error coefficient for both x' and x. *)
 Local Lemma C_exact_ge0 : 0 <= C_exact.
 Proof.
 apply: addr_ge0.
@@ -509,6 +517,7 @@ apply: addr_ge0.
   + exact: L_x'_ge0.
 Qed.
 
+(* x'(s) = x'(t) + x''(t) * (s - t) + O(|s - t|^2). *)
 Local Lemma x'_taylor_1 (s : R) : s \in approximation_interval ->
   `|x' s - (x' t + x'' t * (s - t))| <= C_exact * `|s - t| ^+ 2.
 Proof.
@@ -551,6 +560,8 @@ apply: norm_sum_bound.
 - exact: second.
 Qed.
 
+(* x(t + h) = x(t) + h * Phi(h, t) + O(h^3), where
+   x(t) + h * Phi(h, t) = x(t) + h * x'(t) + (h^2 / 2) * x''(t). *)
 Local Lemma x_taylor_2 : 0 <= h ->
   `|x (t + h) - (x t + h * Phi h t)| <= C_exact * h ^+ 3.
 Proof.
@@ -592,10 +603,11 @@ apply: norm_product_bound.
 - by rewrite ger0_norm.
 Qed.
 
-(* The second stage has a linear Taylor polynomial in h. *)
 Let K_2_taylor_1_approx : R :=
   x' t + f_t t (x t) * (p * h) + f_x t (x t) * (q * h * x' t).
 
+(* K_2(h, t, x(t)) = x'(t) + p * h * f_t(t, x(t))
+                     + q * h * x'(t) * f_x(t, x(t)) + O(h^2). *)
 Local Lemma K_2_taylor_1 : 0 <= h -> K_2_in_domain h t (x t) ->
   `|K_2 coeffs problem h t (x t) - K_2_taylor_1_approx| <= C_K2 * h ^+ 2.
 Proof.
@@ -627,7 +639,8 @@ apply: le_trans.
     by apply: ler_wpM2l.
 Qed.
 
-(* The order conditions match Phi through the linear term in h. *)
+(* alpha * K_1 + beta * K_2 = Phi(h, t) + O(h^2),
+   with both stages starting from (t, x(t)). *)
 Local Lemma rk2_weighted_stages_taylor_1 : 0 <= h -> K_2_in_domain h t (x t) ->
   `|Phi h t - (alpha * K_1 problem t (x t) + beta * K_2 coeffs problem h t (x t))| <=
     `|beta| * C_K2 * h ^+ 2.
@@ -659,6 +672,7 @@ apply: ler_wpM2l.
   + exact: stage.
 Qed.
 
+(* rk2_step(h, t, x(t)) = x(t) + h * Phi(h, t) + O(h^3). *)
 Local Lemma rk2_step_taylor_2 : 0 <= h -> K_2_in_domain h t (x t) ->
   `|rk2_step coeffs problem h t (x t) - (x t + h * Phi h t)| <= `|beta| * C_K2 * h ^+ 3.
 Proof.
@@ -681,7 +695,8 @@ apply: ler_wpM2l.
   + exact: stage.
 Qed.
 
-(* D is uniform in the start time and step size. *)
+(* rk2_step(h, t, x(t)) = x(t + h) + O(h^3),
+   with coefficient D uniform in the start time and step size. *)
 Local Lemma rk2_local_error : 0 < h -> K_2_in_domain h t (x t) ->
   `|x (t + h) - rk2_step coeffs problem h t (x t)| <= D * h ^+ 3.
 Proof.
@@ -719,6 +734,7 @@ Let stage_amplification : R := 1 + `|q| * T * L_f.
 Let L : R :=
   `|alpha| * L_f + `|beta| * (L_f * stage_amplification).
 
+(* The stability factor 1 + h * L is at least 1 for h >= 0. *)
 Local Lemma L_ge0 : 0 <= L.
 Proof.
 rewrite /L /stage_amplification.
@@ -733,7 +749,8 @@ apply: addr_ge0.
   + exact: (rk2_max_time_ge0 rk2_conditions).
 Qed.
 
-(* Both starting states and both second-stage points must lie in the rectangle. *)
+(* A starting error |y - z| can grow by at most h * L * |y - z| in one step.
+   Both starting states and both second-stage points must lie in the rectangle. *)
 Local Lemma rk2_step_stable (h t y z : R) :
   0 <= h -> h <= T -> t \in f_domain_t ->
   y \in f_domain_x -> z \in f_domain_x ->
@@ -802,6 +819,9 @@ Qed.
 (* The extra unit in the exponent absorbs the new cubic defect at each step. *)
 Let global_error_bound (h t : R) : R := D * h ^+ 2 * expR ((L + 1) * t).
 
+(* If |y - x(t)| <= global_error_bound(h, t), then
+   rk2_step(h, t, y) = x(t + h) + O(h^2),
+   with error bounded by global_error_bound(h, t + h). *)
 Local Lemma rk2_global_error_step (h t y : R) :
   0 < h -> t \in approximation_interval -> t + h \in approximation_interval ->
   y \in f_domain_x -> K_2_in_domain h t (x t) -> K_2_in_domain h t y ->
@@ -875,6 +895,8 @@ apply: ler_wpM2l.
 exact: expR_ge1Dx.
 Qed.
 
+(* rk2_iterate(h, n) = x(n * h) + O(h^2) uniformly over admissible grids
+   with n * h <= T. *)
 Local Lemma rk2_global_error_bound :
   exists2 C : R, 0 < C & forall (h : R) (n : nat),
     0 < h -> n%:R * h <= T ->
@@ -942,7 +964,8 @@ End GlobalError.
 
 End SolutionError.
 
-(* One constant works for every admissible grid ending by the prescribed final time. *)
+(* For an exact solution x, rk2_iterate(h, n) = x(n * h) + O(h^2)
+   with one constant for every admissible grid ending by T. *)
 Lemma rk2_global_error :
   exists2 x : R -> R, ode_solution problem x &
     exists2 C : R, 0 < C & forall (h : R) (n : nat),
