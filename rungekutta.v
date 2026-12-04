@@ -817,19 +817,14 @@ apply: norm_sum_bound.
     * exact: second_stage.
 Qed.
 
-(* The extra unit in the exponent absorbs the new cubic defect at each step. *)
-Let global_error_bound (h t : R) : R := D * h ^+ 2 * expR ((L + 1) * t).
-
-(* If |x_num - x(t)| <= global_error_bound(h, t), then
-   rk2_step(h, t, x_num) = x(t + h) + O(h^2),
-   with error bounded by global_error_bound(h, t + h). *)
+(* One step propagates the starting error and adds a cubic defect. *)
 Local Lemma rk2_one_step_error (h t x_num : R) :
   0 < h -> t \in approximation_interval -> t + h \in approximation_interval ->
   x_num \in f_domain_x -> K_2_in_domain h t (x t) -> K_2_in_domain h t x_num ->
-  `|x_num - x t| <= global_error_bound h t ->
-  `|rk2_step coeffs problem h t x_num - x (t + h)| <= global_error_bound h (t + h).
+  `|rk2_step coeffs problem h t x_num - x (t + h)| <=
+    (1 + h * L) * `|x_num - x t| + D * h ^+ 3.
 Proof.
-move=> h_pos ht he hx_num exact_stage numerical_stage ih.
+move=> h_pos ht he hx_num exact_stage numerical_stage.
 have /andP [t0 _] : 0 <= t <= T.
 - by move: ht; rewrite in_itv.
 have /andP [_ endT] : 0 <= t + h <= T.
@@ -838,10 +833,6 @@ have h0 : 0 <= h.
 - exact: ltW.
 have hT : h <= T.
 - by lra.
-have L0 : 0 <= L.
-- exact: L_ge0.
-have amplification_ge0 : 0 <= 1 + h * L.
-- by nra.
 have stable : `|rk2_step coeffs problem h t x_num - rk2_step coeffs problem h t (x t)| <=
     (1 + h * L) * `|x_num - x t|.
 - apply: rk2_step_stable => //.
@@ -856,19 +847,25 @@ have triangle : `|rk2_step coeffs problem h t x_num - x (t + h)| <=
     `|rk2_step coeffs problem h t x_num - rk2_step coeffs problem h t (x t)| +
     `|rk2_step coeffs problem h t (x t) - x (t + h)|.
 - exact: ler_distD.
-have propagated : `|rk2_step coeffs problem h t x_num - x (t + h)| <=
-    (1 + h * L) * global_error_bound h t + D * h ^+ 3.
-- apply: le_trans.
-  + exact: triangle.
-  apply: lerD.
-  + apply: le_trans.
-    * exact: stable.
-    * by apply: ler_wpM2l.
-  + exact: defect.
+apply: le_trans.
+- exact: triangle.
+by apply: lerD.
+Qed.
+
+(* The extra unit in the exponent absorbs the new cubic defect at each step. *)
+Let global_error_bound (h t : R) : R := D * h ^+ 2 * expR ((L + 1) * t).
+
+Local Lemma global_error_bound_step (h t : R) :
+  0 <= h -> 0 <= t ->
+  (1 + h * L) * global_error_bound h t + D * h ^+ 3 <= global_error_bound h (t + h).
+Proof.
+move=> h0 t0.
 have exp_ge1 : 1 <= expR ((L + 1) * t).
 - rewrite -[X in X <= _]expR0 ler_expR.
   apply: mulr_ge0 => //.
-  by apply: addr_ge0.
+  apply: addr_ge0.
+  + exact: L_ge0.
+  + exact: ler01.
 have scaled_ge0 : 0 <= D * h ^+ 2.
 - by rewrite mulr_ge0 ?D_ge0 ?sqr_ge0.
 have scaled_exp : D * h ^+ 2 <= global_error_bound h t.
@@ -878,8 +875,6 @@ have defect_bound : D * h ^+ 3 <= h * global_error_bound h t.
 - rewrite (_ : D * h ^+ 3 = h * (D * h ^+ 2)).
   + by ring.
   by apply: ler_wpM2l.
-apply: le_trans.
-- exact: propagated.
 have added_defect : (1 + h * L) * global_error_bound h t + D * h ^+ 3 <=
     (1 + h * L) * global_error_bound h t + h * global_error_bound h t.
 - by rewrite lerD2l.
@@ -920,11 +915,11 @@ have grid_in_approximation_interval (k : nat) :
 - move=> kT.
   by rewrite in_itv /= kT andbT mulr_ge0.
 have accumulated :
-    `|rk2_iterate coeffs problem h n - x (n%:R * h)| <= D * h ^+ 2 * expR (rate * (n%:R * h)).
+    `|rk2_iterate coeffs problem h n - x (n%:R * h)| <= global_error_bound h (n%:R * h).
 - elim: n lastT stages => [|n IH] endT admissible.
   + rewrite /= mul0r.
     rewrite (ode_solution_initial solution) subrr normr0.
-    by rewrite !mulr_ge0 ?D_ge0 ?expR_ge0 ?sqr_ge0.
+    by rewrite /global_error_bound !mulr_ge0 ?D_ge0 ?expR_ge0 ?sqr_ge0.
   + have gridS : n.+1%:R * h = n%:R * h + h.
     * by rewrite -natr1 mulrDl mul1r.
     have previous_le : n%:R * h <= n.+1%:R * h.
@@ -944,16 +939,29 @@ have accumulated :
     * apply: admissible.
       exact: ltnSn.
     change (`|rk2_step coeffs problem h (n%:R * h) (rk2_iterate coeffs problem h n) -
-        x (n.+1%:R * h)| <=
-      D * h ^+ 2 * expR (rate * (n.+1%:R * h))).
+        x (n.+1%:R * h)| <= global_error_bound h (n.+1%:R * h)).
     rewrite gridS.
-    apply: rk2_one_step_error => //.
-    * by apply: grid_in_approximation_interval.
-    * rewrite -gridS.
-      by apply: grid_in_approximation_interval.
-    * by apply: IH.
+    apply: le_trans.
+    * apply: rk2_one_step_error => //.
+      -- by apply: grid_in_approximation_interval.
+      -- rewrite -gridS.
+         by apply: grid_in_approximation_interval.
+    have propagated :
+        (1 + h * L) * `|rk2_iterate coeffs problem h n - x (n%:R * h)| + D * h ^+ 3 <=
+        (1 + h * L) * global_error_bound h (n%:R * h) + D * h ^+ 3.
+    * rewrite lerD2r.
+      apply: ler_wpM2l.
+      -- apply: addr_ge0.
+         ++ exact: ler01.
+         ++ by rewrite mulr_ge0 ?L_ge0.
+      -- by apply: IH.
+    apply: le_trans.
+    * exact: propagated.
+    apply: global_error_bound_step => //.
+    by rewrite mulr_ge0.
 apply: le_trans.
 - exact: accumulated.
+rewrite /global_error_bound.
 rewrite [D * _ * _ in X in _ <= X]mulrAC.
 apply: ler_wpM2l.
 - by rewrite mulr_ge0 ?D_ge0 ?sqr_ge0.
