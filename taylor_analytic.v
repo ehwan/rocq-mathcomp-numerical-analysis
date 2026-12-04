@@ -58,22 +58,24 @@ have x_in : x \in taylor_interval.
 - by rewrite /taylor_interval in_itv /= ge_min le_max lexx !orbT.
 have remainder_range n :
     -X_n n <= f x - taylor_sum f n a x <= X_n n.
-- have remainder_bound :
-      `|f x - taylor_sum f n a x| <=
-        (C^+n.+2 * n.+1`!%:R) / n.+1`!%:R * `|x - a|^+n.+1.
-  + apply: taylor_expansion_bound.
+- have [xi xi_in expansion] :
+      exists2 xi : R, xi \in taylor_interval &
+        f x = taylor_sum f n a x + f^`(n.+1) xi / n.+1`!%:R * (x - a)^+n.+1.
+  + apply: taylor_expansion_lagrange.
     * exact: a_in.
     * move=> k _ y _.
       exact: F_Derivable.
     * exact: x_in.
-    * move=> y y_in.
-      apply: C_bound.
-      by rewrite inE.
-  move: remainder_bound.
-  rewrite mulfK.
-  + by rewrite pnatr_eq0 -lt0n fact_gt0.
   rewrite -ler_norml.
-  by rewrite /X_n exprMn mulrA -exprS.
+  rewrite expansion addrAC subrr add0r.
+  rewrite normrM normf_div normrX normr_nat.
+  rewrite /X_n exprMn mulrA -exprS.
+  apply: ler_wpM2r.
+  + apply: exprn_ge0.
+    exact: normr_ge0.
+  rewrite ler_pdivrMr ?ltr0n ?fact_gt0 //.
+  apply: C_bound.
+  by rewrite inE.
 apply: squeeze_cvgr.
 - apply: nearW.
   exact: remainder_range.
