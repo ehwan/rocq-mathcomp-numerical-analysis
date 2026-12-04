@@ -36,6 +36,7 @@ Record ode_solution (x : R -> R) : Prop := {
     x t \in ode_f_domain_x problem}
 }.
 
+(* move this to rungekutta.v, Hypothesis *)
 Lemma ode_solution_exists : exists x : R -> R, ode_solution x.
 Proof.
 Admitted.
