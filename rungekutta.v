@@ -592,8 +592,7 @@ apply: norm_product_bound.
 - by rewrite ger0_norm.
 Qed.
 
-(* At stage two the linear Taylor remainder is quadratic in h. Weighting the
-   stage by h * beta then gives a cubic remainder for the numerical step. *)
+(* The second stage has a linear Taylor polynomial in h. *)
 Let K_2_taylor_1_approx : R :=
   x' t + f_t t (x t) * (p * h) + f_x t (x t) * (q * h * x' t).
 
@@ -628,21 +627,36 @@ apply: le_trans.
     by apply: ler_wpM2l.
 Qed.
 
-(* The order conditions identify the weighted linearized stages with Phi. *)
-Local Lemma weighted_stage_linear :
-  alpha * x' t + beta * K_2_taylor_1_approx = Phi h t.
+(* The order conditions match Phi through the linear term in h. *)
+Local Lemma rk2_weighted_stages_taylor_1 : 0 <= h -> K_2_in_domain h t (x t) ->
+  `|Phi h t - (alpha * K_1 problem t (x t) + beta * K_2 coeffs problem h t (x t))| <=
+    `|beta| * C_K2 * h ^+ 2.
 Proof.
-rewrite /K_2_taylor_1_approx /Phi /x''.
-rewrite (_ : alpha * x' t + beta * (x' t + f_t t (x t) * (p * h) +
-    f_x t (x t) * (q * h * x' t)) =
-    (alpha + beta) * x' t + h * ((beta * p) * f_t t (x t) +
-    (beta * q) * (f_x t (x t) * x' t))).
-- by ring.
-move/rk2_weights_sum: (rk2_conditions) => weights_sum.
-move/rk2_order_t: (rk2_conditions) => order_t.
-move/rk2_order_x: (rk2_conditions) => order_x.
-rewrite weights_sum order_t order_x.
-by field.
+move=> h0 stage.
+have linearized_stages : alpha * x' t + beta * K_2_taylor_1_approx = Phi h t.
+- rewrite /K_2_taylor_1_approx /Phi /x''.
+  rewrite (_ : alpha * x' t + beta * (x' t + f_t t (x t) * (p * h) +
+      f_x t (x t) * (q * h * x' t)) =
+      (alpha + beta) * x' t + h * ((beta * p) * f_t t (x t) +
+      (beta * q) * (f_x t (x t) * x' t))).
+  + by ring.
+  move/rk2_weights_sum: (rk2_conditions) => weights_sum.
+  move/rk2_order_t: (rk2_conditions) => order_t.
+  move/rk2_order_x: (rk2_conditions) => order_x.
+  rewrite weights_sum order_t order_x.
+  by field.
+have difference : Phi h t - (alpha * K_1 problem t (x t) + beta * K_2 coeffs problem h t (x t)) =
+    beta * (K_2_taylor_1_approx - K_2 coeffs problem h t (x t)).
+- rewrite -linearized_stages.
+  rewrite /x' /K_1.
+  by ring.
+rewrite difference.
+rewrite normrM distrC -mulrA.
+apply: ler_wpM2l.
+- exact: normr_ge0.
+- apply: K_2_taylor_1.
+  + exact: h0.
+  + exact: stage.
 Qed.
 
 Local Lemma rk2_step_taylor_2 : 0 <= h -> K_2_in_domain h t (x t) ->
@@ -650,20 +664,21 @@ Local Lemma rk2_step_taylor_2 : 0 <= h -> K_2_in_domain h t (x t) ->
 Proof.
 move=> h0 stage.
 have difference : rk2_step coeffs problem h t (x t) - (x t + h * Phi h t) =
-    (h * beta) * (K_2 coeffs problem h t (x t) - K_2_taylor_1_approx).
+    h * (alpha * K_1 problem t (x t) + beta * K_2 coeffs problem h t (x t) - Phi h t).
 - rewrite /rk2_step.
-  rewrite -weighted_stage_linear.
-  rewrite /x' /K_1.
   by ring.
 have factor : `|beta| * C_K2 * h ^+ 3 =
-    (h * `|beta|) * (C_K2 * h ^+ 2).
+    h * (`|beta| * C_K2 * h ^+ 2).
 - by ring.
 rewrite difference.
-rewrite !normrM [`|h|]ger0_norm //.
+rewrite normrM [`|h|]ger0_norm //.
+rewrite distrC.
 rewrite factor.
 apply: ler_wpM2l.
-- by apply: mulr_ge0.
-- by apply: K_2_taylor_1.
+- exact: h0.
+- apply: rk2_weighted_stages_taylor_1.
+  + exact: h0.
+  + exact: stage.
 Qed.
 
 (* D is uniform in the start time and step size. *)
