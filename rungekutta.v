@@ -21,7 +21,12 @@ Record rk2_coefficients (R : realType) := {
   rk2_alpha : R;
   rk2_beta : R;
   rk2_p : R;
-  rk2_q : R
+  rk2_q : R;
+
+  (* The weights match the first derivative and both terms in the second derivative. *)
+  rk2_weights_sum : rk2_alpha + rk2_beta = 1;
+  rk2_order_t : rk2_beta * rk2_p = 1 / 2;
+  rk2_order_x : rk2_beta * rk2_q = 1 / 2
 }.
 
 Section RK2.
@@ -70,12 +75,7 @@ Definition lipschitz_on_f_domain (g : R -> R -> R) : Prop :=
     t \in f_domain_t -> x1 \in f_domain_x -> s \in f_domain_t -> x2 \in f_domain_x ->
     `|g s x2 - g t x1| <= L * (`|s - t| + `|x2 - x1|).
 
-Record rk2_local_error_conditions : Type := {
-  (* The weights match the first derivative and both terms in the second derivative. *)
-  rk2_weights_sum : alpha + beta = 1;
-  rk2_order_t : beta * p = 1 / 2;
-  rk2_order_x : beta * q = 1 / 2;
-
+Record rk2_error_condition : Type := {
   (* The forward error bound is uniform on [0, T]. The ODE interval contains
      this segment because it contains both 0 and T. *)
   rk2_max_time : R;
@@ -92,7 +92,7 @@ Record rk2_local_error_conditions : Type := {
   rk2_fx_lipschitz : lipschitz_on_f_domain f_x
 }.
 
-Context (rk2_conditions : rk2_local_error_conditions).
+Context (rk2_conditions : rk2_error_condition).
 
 Local Abbreviation T := (rk2_max_time rk2_conditions).
 
@@ -654,10 +654,7 @@ have linearized_stages : alpha * x' t + beta * K_2_taylor_1_approx = Phi h t.
       (alpha + beta) * x' t + h * ((beta * p) * f_t t (x t) +
       (beta * q) * (f_x t (x t) * x' t))).
   + by ring.
-  move/rk2_weights_sum: (rk2_conditions) => weights_sum.
-  move/rk2_order_t: (rk2_conditions) => order_t.
-  move/rk2_order_x: (rk2_conditions) => order_x.
-  rewrite weights_sum order_t order_x.
+  rewrite rk2_weights_sum rk2_order_t rk2_order_x.
   by field.
 have difference : Phi h t - (alpha * K_1 problem t (x t) + beta * K_2 coeffs problem h t (x t)) =
     beta * (K_2_taylor_1_approx - K_2 coeffs problem h t (x t)).
