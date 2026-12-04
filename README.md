@@ -39,7 +39,7 @@ f(x)-T_n[f](x)=O\!\left((x-a)^{n+1}\right)\qquad(x\to a).
 
 ## Lagrange remainder · [taylor_expansion.v](taylor_expansion.v)
 
-$a, x \in I$ for some interval $I$.
+Let $a, x \in I$ for an interval $I$, and suppose $f^{(k)}$ is differentiable on $I$ for $k \le n$.
 
 `taylor_expansion_lagrange`
 
@@ -47,10 +47,12 @@ $a, x \in I$ for some interval $I$.
 \exists\,\xi\in I,\qquad f(x)=T_n[f](x)+\frac{f^{(n+1)}(\xi)}{(n+1)!}(x-a)^{n+1}.
 ```
 
-`taylor_expansion_bound` · $M$ is an upper bound for $\lvert f^{(n+1)}\rvert$ on $I$.
+## Remainder bound with a fixed center · [taylor_expansion.v](taylor_expansion.v)
+
+`taylor_expansion_bound` · Let $a, x \in I$. Suppose $f^{(k)}$ is differentiable on $I$ for $k < n$, and $\lvert f^{(n)}(y) - f^{(n)}(a)\rvert \le L\lvert y-a\rvert$ for all $y \in I$.
 
 ```math
-\bigl\lvert f(x)-T_n[f](x)\bigr\rvert\le\frac{M}{(n+1)!}\lvert x-a\rvert^{n+1}.
+\bigl\lvert f(x)-T_n[f](x)\bigr\rvert\le \frac{L}{(n+1)!}\lvert x-a\rvert^{n+1}.
 ```
 
 ## Scalar initial value problem · [ode.v](ode.v)
