@@ -823,7 +823,7 @@ Let global_error_bound (h t : R) : R := D * h ^+ 2 * expR ((L + 1) * t).
 (* If |x_num - x(t)| <= global_error_bound(h, t), then
    rk2_step(h, t, x_num) = x(t + h) + O(h^2),
    with error bounded by global_error_bound(h, t + h). *)
-Local Lemma rk2_global_error_step (h t x_num : R) :
+Local Lemma rk2_one_step_error (h t x_num : R) :
   0 < h -> t \in approximation_interval -> t + h \in approximation_interval ->
   x_num \in f_domain_x -> K_2_in_domain h t (x t) -> K_2_in_domain h t x_num ->
   `|x_num - x t| <= global_error_bound h t ->
@@ -947,7 +947,7 @@ have accumulated :
         x (n.+1%:R * h)| <=
       D * h ^+ 2 * expR (rate * (n.+1%:R * h))).
     rewrite gridS.
-    apply: rk2_global_error_step => //.
+    apply: rk2_one_step_error => //.
     * by apply: grid_in_approximation_interval.
     * rewrite -gridS.
       by apply: grid_in_approximation_interval.
