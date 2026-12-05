@@ -17,33 +17,36 @@ Local Open Scope classical_set_scope.
 Section taylor_theorem.
 Context (R : realType) (f : R -> R) (a : R).
 
-(* f is k times differentiable. *)
-Context (k : nat).
-Context (k_gt0 : (0 < k)%N).
-Context (F_Derivable : derivable (f^`(k.-1)) a 1).
-Context (F_Derivable_Near : forall (d : nat), (d < k.-1)%N ->
-  \forall x \near a, derivable f^`(d) x 1).
-
+(* T_{d;n}(x) = sum_{j=0}^n f^{(d+j)}(a) (x-a)^j / j!. *)
 Local Notation "'T_' '(' d ';' n ')'" := (taylor_sum (f^`(d)) n a).
 
-Local Lemma derive_iterated_taylor_sumS (d n : nat) (x : R) :
-  'D_1 T_(d; n.+1) x = T_(d.+1; n) x.
-Proof.
-rewrite derive_taylor_sumS.
-by rewrite -derive1nS.
-Qed.
+(* R_{d;n}(x) = f^{(d)}(x) - T_{d;n}(x), P_n(x) = (x-a)^n. *)
+Local Notation "'R_' '(' d ';' n ')'" := (f^`(d) - T_(d; n)).
+Local Notation "'P_' '(' n ')'" := ((id - cst a)^+n).
 
+(* h_{d;n}(x) = R_{d;n}(x) / P_n(x). *)
 Local Definition taylor_remainder_peano (d n : nat) (x : R) : R :=
-  (f^`(d) x - T_(d; n) x) / (x - a)^+n.
+  R_(d; n) x / P_(n) x.
 Local Notation "'h_' '(' d ';' n ')'" := (taylor_remainder_peano d n).
 
-Local Lemma taylor_remainder_peano_center (d n : nat) : h_(d; n) a = 0.
+(* T'_{d;n+1}(x) = T_{d+1;n}(x), hence R'_{d;n+1}(x) = R_{d+1;n}(x). *)
+Local Lemma is_derive_taylor_remainderS (d n : nat) (x : R) :
+  derivable (f^`(d)) x 1 -> is_derive x 1 R_(d; n.+1) (R_(d.+1; n) x).
 Proof.
-rewrite /taylor_remainder_peano.
-rewrite taylor_sum_center.
-by lra.
+move=> df.
+apply: DeriveDef.
+- apply: derivableB.
+  + exact: df.
+  + exact: taylor_sum_derivable.
+- rewrite deriveB //.
+  by rewrite !fctE -derive1E -derive1nS derive_taylor_sumS -derive1nS.
 Qed.
 
+(* T_{d;n}(a) = f^{(d)}(a), so R_{d;n}(a) = 0. *)
+Local Lemma taylor_remainder_center (d n : nat) : R_(d; n) a = 0.
+Proof. by rewrite !fctE taylor_sum_center subrr. Qed.
+
+(* As h -> 0, (f^{(d)}(a+h) - f^{(d)}(a)) / h -> f^{(d+1)}(a). *)
 Local Lemma cvg_iterated_derive_increment (d : nat) :
   derivable (f^`(d)) a 1 ->
   (f^`(d) (a + h) - f^`(d) a) / h @[h --> (0 : R)^'] --> f^`(d.+1) a.
@@ -62,6 +65,7 @@ rewrite (_ : (fun h : R => (f^`(d) (a + h) - f^`(d) a) / h) =
 exact: df.
 Qed.
 
+(* Substitute h = x-a in the difference quotient. *)
 Local Lemma cvg_iterated_derive (d : nat) :
   derivable (f^`(d)) a 1 ->
   (f^`(d) x - f^`(d) a) / (x - a) @[x --> a^'] --> f^`(d.+1) a.
@@ -91,166 +95,160 @@ apply: cvg_comp.
   exact: df.
 Qed.
 
-(* A first-order remainder follows directly from differentiability. *)
-Local Lemma cvg_taylor_remainder_peano1 (d : nat) :
-  derivable (f^`(d)) a 1 -> h_(d; 1) x @[x --> a^'] --> 0.
+(* h_{d;1}(x) is the difference quotient minus f^{(d+1)}(a). *)
+Local Lemma taylor_remainder_peano1E (d : nat) (x : R) :
+  x != a ->
+  h_(d; 1) x = (f^`(d) x - f^`(d) a) / (x - a) - f^`(d.+1) a.
 Proof.
-move=> df.
-pose Q (x : R) := (f^`(d) x - f^`(d) a) / (x - a) - f^`(d.+1) a.
-rewrite (_ : h_(d; 1) @ a^' = Q @ a^').
-- apply: near_eq_cvg_eq.
-  rewrite /dnbhs near_withinE.
-  apply: nearW.
-  move=> x xa.
-  have sub_neq : x - a != 0.
-  + by rewrite subr_eq0.
-  rewrite /Q /taylor_remainder_peano.
-  rewrite taylor_sumS taylor_sum0.
-  rewrite /taylor_term !fctE.
-  rewrite derive1n1 -derive1nS.
-  rewrite factS fact0 /=.
-  rewrite !expr1.
-  by field.
-rewrite /Q.
-rewrite -[X in _ --> X](subrr (f^`(d.+1) a)).
-apply: cvgB.
-- apply: cvg_iterated_derive.
-  exact: df.
-- exact: cvg_cst.
+move=> xa.
+have sub_neq : x - a != 0.
+- by rewrite subr_eq0.
+rewrite /taylor_remainder_peano !fctE.
+rewrite taylor_sumS taylor_sum0.
+rewrite /taylor_term !fctE.
+rewrite derive1n1 -derive1nS.
+rewrite factS fact0 /=.
+rewrite !expr1.
+by field.
 Qed.
 
-(* One L'Hopital step moves one derivative into the Taylor degree. *)
-Local Lemma cvg_taylor_remainder_peano_step (d n : nat) :
+(* Apply L'Hopital to R_{d;i+1} / P_{i+1}. The quotient of derivatives is
+
+   R_{d+1;i}(x)       h_{d+1;i}(x)
+   ---------------- = ------------.
+   (i+1) (x-a)^i          i+1
+*)
+Local Lemma lhopital_taylor_remainder (d i : nat) :
   (\forall x \near a, derivable (f^`(d)) x 1) ->
-  h_(d.+1; n) x @[x --> a^'] --> 0 ->
-  h_(d; n.+1) x @[x --> a^'] --> 0.
+  i.+1%:R^-1 * h_(d.+1; i) x @[x --> a^'] --> 0 ->
+  h_(d; i.+1) x @[x --> a^'] --> 0.
 Proof.
-move=> fd cvg_next.
-move/nbhs_normP: fd => [r /= r_gt0 fd_ball].
+move=> df derivative_quotient_cvg.
+move/nbhs_normP: df => [r /= r_pos df_ball].
 pose I := (`]a - r, a + r[%R).
-pose N := f^`(d) - T_(d; n.+1).
-pose D := (id - cst a)^+n.+1.
-pose dN (x : R) := f^`(d.+1) x - T_(d.+1; n) x.
-pose dD (x : R) := n.+1%:R * (x - a)^+n.
 have a_in : a \in I.
 - rewrite /I in_itv /=.
   by lra.
-have fd_itv (x : R) : x \in I -> derivable (f^`(d)) x 1.
-- move=> x_in_range.
-  apply: fd_ball.
-  rewrite /ball_ /=.
-  rewrite ltr_distlC.
-  move: x_in_range.
+have df_itv (x : R) : x \in I -> derivable (f^`(d)) x 1.
+- move=> x_in.
+  apply: df_ball.
+  rewrite /ball_ /= ltr_distlC.
+  move: x_in.
   by rewrite /I in_itv /=.
-have deriv_N (x : R) : x \in [set` I] `\ a -> is_derive x 1 N (dN x).
+have deriv_R (x : R) : x \in [set` I] `\ a ->
+    is_derive x 1 R_(d; i.+1) (R_(d.+1; i) x).
 - rewrite inE.
   move=> [x_in _].
-  have fx_derivable : derivable (f^`(d)) x 1.
-  + apply: fd_itv.
-    exact: x_in.
-  rewrite /N /dN.
-  apply: DeriveDef.
-  + apply: derivableB.
-    * exact: fx_derivable.
-    * exact: taylor_sum_derivable.
-  + rewrite deriveB //=.
-    rewrite -derive1E -derive1nS.
-    by rewrite derive_iterated_taylor_sumS.
-have deriv_D (x : R) : x \in [set` I] `\ a -> is_derive x 1 D (dD x).
+  apply: is_derive_taylor_remainderS.
+  exact: df_itv.
+pose dP (x : R) := i.+1%:R * (x - a)^+i.
+have deriv_P (x : R) : x \in [set` I] `\ a -> is_derive x 1 P_(i.+1) (dP x).
 - move=> _.
-  rewrite /D /dD.
+  rewrite /dP.
   apply: is_derive_eq.
   by rewrite !fctE subr0 scaler1.
 rewrite /taylor_remainder_peano.
-rewrite (_ :
-    (fun x : R => (f^`(d) x - T_(d; n.+1) x) / (x - a)^+n.+1) =
-    (fun x : R => N x / D x)).
-- apply: eq_fun.
-  move=> x.
-  by rewrite /N /D !fctE.
 apply: lhopital.
 - exact: a_in.
-- rewrite [X in _ --> X](_ : 0 = N a).
-  + change (0 = f^`(d) a - T_(d; n.+1) a).
-    rewrite taylor_sum_center.
-    by lra.
+(* R_{d;i+1}(x) -> R_{d;i+1}(a) = 0. *)
+- rewrite -[X in _ --> X](taylor_remainder_center d i.+1).
   apply: differentiable_continuous.
   apply/derivable1_diffP.
-  apply: derivableB.
-  + apply: fd_itv.
-    exact: a_in.
-  + exact: taylor_sum_derivable.
-- rewrite [X in _ --> X](_ : 0 = D a).
-  + by rewrite /D !fctE subrr expr0n.
+  apply: ex_derive.
+  apply: is_derive_taylor_remainderS.
+  exact: df_itv.
+(* P_{i+1}(x) -> P_{i+1}(a) = 0. *)
+- have P_center : P_(i.+1) a = 0.
+  + by rewrite !fctE subrr expr0n.
+  rewrite -[X in _ --> X]P_center.
   apply: differentiable_continuous.
   apply/derivable1_diffP.
-  rewrite /D.
   by apply: ex_derive.
+(* P'_{i+1}(x) <> 0 when x <> a. *)
 - move=> x.
   rewrite inE.
   move=> [_ xa].
-  rewrite /dD.
+  rewrite /dP.
   apply: mulf_neq0.
   + by rewrite pnatr_eq0.
   + apply: expf_neq0.
+    rewrite subr_eq0.
     apply/eqP.
-    change (x <> a) in xa.
-    by lra.
+    exact: xa.
 - rewrite (_ :
-      (fun x : R => dN x / dD x) =
-      (fun x : R => n.+1%:R^-1 * h_(d.+1; n) x)).
+      (fun x : R => R_(d.+1; i) x / dP x) =
+      (fun x : R => i.+1%:R^-1 * h_(d.+1; i) x)).
   + apply: eq_fun.
     move=> x.
-    rewrite /dN /dD /taylor_remainder_peano.
-    rewrite invfM.
+    rewrite /dP /taylor_remainder_peano !fctE invfM.
     by ring.
-  apply: cvgM0.
+  exact: derivative_quotient_cvg.
+Qed.
+
+(* f^{(k-1)} is differentiable at a, and lower derivatives are
+   differentiable near a. *)
+Context (k : nat).
+Context (k_gt0 : (0 < k)%N).
+Context (F_Derivable : derivable (f^`(k.-1)) a 1).
+Context (F_Derivable_Near : forall (d : nat), (d < k.-1)%N ->
+  \forall x \near a, derivable f^`(d) x 1).
+
+(* Induction on i for 1 <= i <= k.
+   The remainder h_{k-i;i} has derivative order k-i and degree i. *)
+Local Lemma cvg_taylor_remainder_peano (i : nat) :
+  (0 < i <= k)%N -> h_(k - i; i) x @[x --> a^'] --> 0.
+Proof.
+elim: i => [|i IH].
+- by [].
+move=> /andP [_ iS_le_k].
+case: i IH iS_le_k => [|i] IH iS_le_k.
+(* i = 1: h_{k-1;1}(x) is the difference quotient minus f^{(k)}(a).
+   The two terms have the same limit. *)
+- rewrite subn1.
+  pose Q (x : R) := (f^`(k.-1) x - f^`(k.-1) a) / (x - a) - f^`(k.-1.+1) a.
+  rewrite (_ : h_(k.-1; 1) @ a^' = Q @ a^').
+  + apply: near_eq_cvg_eq.
+    rewrite /dnbhs near_withinE.
+    apply: nearW.
+    move=> x xa.
+    exact: taylor_remainder_peano1E.
+  rewrite /Q -[X in _ --> X](subrr (f^`(k.-1.+1) a)).
+  apply: cvgB.
+  + apply: cvg_iterated_derive.
+    exact: F_Derivable.
   + exact: cvg_cst.
-  + exact: cvg_next.
+(* Degree i+2: set d = k-(i+2), so d+1 = k-(i+1).
+   L'Hopital gives the limit of h_{d+1;i+1}(x) / (i+2), which is 0 by IH. *)
+- apply: lhopital_taylor_remainder.
+  + apply: F_Derivable_Near.
+    by lia.
+  + apply: cvgM0.
+    * exact: cvg_cst.
+    * rewrite subnSK //.
+      apply: IH.
+      rewrite ltn0Sn /=.
+      apply: ltnW.
+      exact: iS_le_k.
 Qed.
 
-(* Repeated L'Hopital steps reduce the original remainder to h_(i; k-i). *)
-Local Lemma cvg_taylor_remainder_peano_iter (i : nat) :
-  (i < k)%N ->
-  h_(i; k - i) x @[x --> a^'] --> 0 ->
-  h_(0; k) x @[x --> a^'] --> 0.
-Proof.
-elim: i.
-- move=> _.
-  by rewrite subn0.
-- move=> i IHi i_lt_k cvg_next.
-  apply: IHi.
-  + by lia.
-  + rewrite (_ : (k - i)%N = (k - i.+1).+1).
-    * by lia.
-    apply: cvg_taylor_remainder_peano_step.
-    * apply: F_Derivable_Near.
-      by lia.
-    * exact: cvg_next.
-Qed.
-
-Local Lemma cvg_taylor_remainder_peano : h_(0; k) x @[x --> a^'] --> 0.
-Proof.
-have remainder_cvg : h_(k.-1; k - k.-1) x @[x --> a^'] --> 0.
-- rewrite (_ : (k - k.-1)%N = 1%N).
-  + by lia.
-  apply: cvg_taylor_remainder_peano1.
-  exact: F_Derivable.
-move: remainder_cvg.
-apply: cvg_taylor_remainder_peano_iter.
-by lia.
-Qed.
-
-(* For k >= 2, applying taylor_expansion_lagrange at degree k - 2 to the
-   remainder f - T_(0; k) may simplify the proof. *)
+(* At i = k, h_{k-i;i} = h_{0;k}, including h_{0;k}(a) = 0. *)
 Theorem taylor_theorem :
     (f x - taylor_sum f k a x) / (x - a)^+k @[x --> a] --> 0.
 Proof.
-change (h_(0; k) @ a --> 0).
-rewrite -[X in _ --> X](taylor_remainder_peano_center 0 k).
+rewrite (_ : (fun x : R => (f x - taylor_sum f k a x) / (x - a)^+k) = h_(0; k)).
+- apply: eq_fun.
+  move=> x.
+  by rewrite /taylor_remainder_peano !fctE.
+have h_center : h_(0; k) a = 0.
+- by rewrite /taylor_remainder_peano taylor_remainder_center mul0r.
+rewrite -[X in _ --> X]h_center.
 apply/continuous_withinNx.
-rewrite taylor_remainder_peano_center.
-exact: cvg_taylor_remainder_peano.
+rewrite h_center.
+have remainder_cvg : h_(k - k; k) x @[x --> a^'] --> 0.
+- apply: cvg_taylor_remainder_peano.
+  by rewrite k_gt0 leqnn.
+rewrite subnn in remainder_cvg.
+exact: remainder_cvg.
 Qed.
 
 End taylor_theorem.

@@ -20,6 +20,7 @@ Context (R : realType) (f : R -> R) (n : nat) (a : R).
 Context (taylor_interval : interval R).
 Context (a_in : a \in taylor_interval).
 
+(* D = taylor_interval.  a, x in D => [min(a,x), max(a,x)] subset D. *)
 Local Lemma taylor_segment_subset (x : R) : x \in taylor_interval ->
   {subset `[minr a x, maxr a x]%R <= taylor_interval}.
 Proof.
@@ -232,11 +233,16 @@ End lagrange.
 
 Section anchored_bound.
 
+(* R_{d,i}(y) = f^{(d)}(y) - T_{i,a}[f^{(d)}](y). *)
 Local Notation "'R_' '(' d ';' i ')'" := (f^`(d) - taylor_sum (f^`(d)) i a).
 
+(* R_{d,i}(a) = f^{(d)}(a) - T_{i,a}[f^{(d)}](a)
+              = f^{(d)}(a) - f^{(d)}(a) = 0. *)
 Local Lemma taylor_remainder_center (d i : nat) : R_(d; i) a = 0.
 Proof. by rewrite !fctE taylor_sum_center subrr. Qed.
 
+(* R'_{d,i+1}(y) = f^{(d+1)}(y) - T_{i,a}[f^{(d+1)}](y)
+                 = R_{d+1,i}(y). *)
 Local Lemma is_derive_taylor_remainderS (d i : nat) (y : R) :
   derivable (f^`(d)) y 1 -> is_derive y 1 R_(d; i.+1) (R_(d.+1; i) y).
 Proof.
@@ -254,23 +260,31 @@ Qed.
 Context (F_Derivable : forall k : nat, (k < n)%N ->
   {in taylor_interval, forall y : R, derivable (f^`(k)) y 1}).
 
+(* For d + i = n and every y in D,
+     |R_{d,i}(y)| = |R_{n-i,i}(y)| <= (L / (i+1)!) |y-a|^{i+1}. *)
 Local Lemma taylor_remainder_bound (L : R) (i d : nat) :
   {in taylor_interval, forall y : R, `|f^`(n) y - f^`(n) a| <= L * `|y - a|} ->
   (d + i = n)%N ->
   {in taylor_interval, forall y : R, `|R_(d; i) y| <= L / i.+1`!%:R * `|y - a|^+i.+1}.
 Proof.
 move=> bound.
-(* Generalize d so that the induction hypothesis applies at d.+1. *)
+(* Induction on i.  d + (i+1) = (d+1) + i = n. *)
 elim: i d => [|i IH] d.
+(* i = 0, d = n
+   |R_{n,0}(y)| = |f^{(n)}(y) - f^{(n)}(a)| <= L |y-a|. *)
 - rewrite addn0.
   move=> -> y y_in.
   rewrite !fctE taylor_sum0 expr1.
   rewrite (_ : 1`! = 1%N) // -natr1 mulr0n add0r divr1.
   exact: bound.
+(* Goal at i+1
+   |R_{d,i+1}(y)| <= (L / (i+2)!) |y-a|^{i+2},  d + (i+1) = n. *)
 - rewrite addnS.
   move=> dn y y_in.
   case: (eqVneq y a) y_in => [-> | ya] y_in.
+  (* y = a => |R_{d,i+1}(a)| = 0 = (L / (i+2)!) |a-a|^{i+2}. *)
   * by rewrite taylor_remainder_center subrr normr0 expr0n mulr0.
+  (* y <> a => u = min(a,y) < v = max(a,y),  (u,v) subset [u,v] subset D. *)
   have closed_subset : {subset `[minr a y, maxr a y]%R <= taylor_interval}.
   * exact: taylor_segment_subset.
   have open_subset : {subset `]minr a y, maxr a y[%R <= taylor_interval}.
@@ -278,9 +292,12 @@ elim: i d => [|i IH] d.
     apply: closed_subset.
     apply: subset_itv_oo_cc.
     exact: z_in.
+  (* d < d + (i+1) = n => f^{(d)} differentiable on D. *)
   have df : {in taylor_interval, forall z : R, derivable (f^`(d)) z 1}.
   * apply: F_Derivable.
     by rewrite -dn ltnS leq_addr.
+  (* P(z) = (z-a)^{i+2},  P'(z) = (i+2) (z-a)^{i+1}.
+     u < z < v => z <> a => P'(z) <> 0. *)
   pose P := (id - cst a)^+i.+2.
   pose dP (z : R) := i.+2%:R * (z - a)^+i.+1.
   have P_derivable (z : R) : derivable P z 1.
@@ -290,14 +307,22 @@ elim: i d => [|i IH] d.
     apply/eqP=> za.
     move: z_in.
     by rewrite za in_itv /= gt_min lt_max !ltxx ?orbF ?orFb lt_asym.
+  (* Cauchy MVT gives u < xi < v with
+
+     R_{d,i+1}(v) - R_{d,i+1}(u)     R'_{d,i+1}(xi)     R_{d+1,i}(xi)
+     ---------------------------  =  --------------  =  -------------
+             P(v) - P(u)                 P'(xi)            P'(xi)
+  *)
   have [xi xi_in ratio] :
       exists2 xi : R, xi \in `]minr a y, maxr a y[%R &
         R_(d.+1; i) xi / dP xi =
           (R_(d; i.+1) (maxr a y) - R_(d; i.+1) (minr a y)) /
             (P (maxr a y) - P (minr a y)).
   * apply: cauchy_MVT.
+    (* u < v *)
     -- rewrite lt_max !gt_min !ltxx /= orbF.
        exact: lt_total.
+    (* R_{d,i+1}, P continuous on [u,v]. *)
     -- apply: derivable_within_continuous.
        move=> z z_in.
        apply: ex_derive.
@@ -307,6 +332,7 @@ elim: i d => [|i IH] d.
     -- apply: derivable_within_continuous.
        move=> z _.
        exact: P_derivable.
+    (* u < z < v => R'_{d,i+1}(z) = R_{d+1,i}(z),  P'(z) = dP(z). *)
     -- move=> z z_in.
        apply: is_derive_taylor_remainderS.
        apply: df.
@@ -317,6 +343,7 @@ elim: i d => [|i IH] d.
        ++ rewrite /P /dP.
           rewrite derive_val !fctE /GRing.scale /=.
           by ring.
+    (* u < z < v => P'(z) <> 0. *)
     -- move=> z z_in.
        rewrite /dP.
        apply: mulf_neq0.
@@ -324,6 +351,12 @@ elim: i d => [|i IH] d.
        ++ apply: expf_neq0.
           rewrite subr_eq0.
           exact: z_neq_a.
+  (* (-A)/(-B) = A/B,  R_{d,i+1}(a) = P(a) = 0.
+
+     R_{d,i+1}(y) - R_{d,i+1}(a)     R_{d,i+1}(y)
+     ---------------------------  =  ------------
+             P(y) - P(a)             (y-a)^{i+2}
+  *)
   have rem_ratio : R_(d.+1; i) xi / dP xi = R_(d; i.+1) y / (y - a)^+i.+2.
   * rewrite ratio /minr /maxr.
     case: ifP => _.
@@ -335,20 +368,35 @@ elim: i d => [|i IH] d.
   have xi_dist_pos : 0 < `|xi - a|.
   * rewrite normr_gt0 subr_eq0.
     exact: z_neq_a.
+  (* Absolute values
+
+     |R_{d,i+1}(y)|      |R_{d+1,i}(xi)|
+     --------------  =  ------------------
+      |y-a|^{i+2}       (i+2) |xi-a|^{i+1}
+  *)
   rewrite -ler_pdivrMr //.
   rewrite -normrX -normf_div -rem_ratio.
   rewrite normf_div /dP normrM normr_nat normrX.
+  (*  |R_{d+1,i}(xi)|          L
+     ------------------  <=  ------
+     (i+2) |xi-a|^{i+1}      (i+2)!
+
+     <=> |R_{d+1,i}(xi)| <= (L / (i+2)!) (i+2) |xi-a|^{i+1}. *)
   rewrite ler_pdivrMr.
   * apply: mulr_gt0.
     -- by rewrite ltr0n.
     -- by rewrite exprn_gt0.
+  (* (i+2)! = (i+2) (i+1)! => (L / (i+2)!) (i+2) = L / (i+1)!. *)
   rewrite factS natrM [i.+2%:R * i.+1`!%:R]mulrC invfM.
   rewrite !mulrA divfK ?pnatr_eq0 //.
+  (* IH at (d+1) + i = n and xi in D
+     |R_{d+1,i}(xi)| <= (L / (i+1)!) |xi-a|^{i+1}. *)
   apply: IH.
   * by rewrite addSn.
   exact: open_subset.
 Qed.
 
+(* (d,i) = (0,n) => R_{0,n}(x) = f(x) - T_{n,a}[f](x). *)
 Lemma taylor_expansion_bound (x L : R) :
   x \in taylor_interval ->
   {in taylor_interval, forall y : R, `|f^`(n) y - f^`(n) a| <= L * `|y - a|} ->
