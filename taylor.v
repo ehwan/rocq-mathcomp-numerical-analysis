@@ -265,11 +265,7 @@ have peano : (f x - taylor_sum f n.+1 a x) / (x - a)^+n.+1 @[x --> a] --> 0.
   + by [].
   + exact: df.
   + exact: df_near.
-move/cvgrPdistC_le: peano => quotient_close.
-have near_bound : \forall x \near a,
-    `|(f x - taylor_sum f n.+1 a x) / (x - a)^+n.+1 - 0| <= 1.
-- apply: quotient_close.
-  exact: ltr01.
+move/cvgrPdistC_le: peano => /(_ 1 ltr01) near_bound.
 pose c := f^`(n.+1) a / n.+1`!%:R.
 apply/eqO_exP.
 exists (1 + `|c|).
@@ -281,21 +277,17 @@ apply: filterS.
 move=> x /= quotient_bound.
 rewrite normrX.
 case: (eqVneq x a) => [-> | xa].
-- rewrite taylor_sum_center.
-  by rewrite !subrr normr0 expr0n mulr0.
-- have remainder_bound : `|f x - taylor_sum f n.+1 a x| <= `|x - a|^+n.+1.
-  + rewrite subr0 normf_div normrX in quotient_bound.
-    rewrite ler_pdivrMr in quotient_bound.
-    * by rewrite exprn_gt0 // normr_gt0 subr_eq0.
-    by rewrite mul1r in quotient_bound.
-  rewrite (_ : f x - taylor_sum f n a x =
-      (f x - taylor_sum f n.+1 a x) + c * (x - a)^+n.+1).
-  + rewrite taylor_sumS.
-    rewrite /taylor_term !fctE /c.
-    by ring.
-  apply: le_trans.
-  + exact: ler_normD.
-  + rewrite normrM normrX.
-    rewrite mulrDl mul1r.
-    by rewrite lerD2r.
+- by rewrite taylor_sum_center !subrr normr0 expr0n mulr0.
+have remainder_bound : `|f x - taylor_sum f n.+1 a x| <= `|x - a|^+n.+1.
+- rewrite subr0 normf_div normrX ler_pdivrMr in quotient_bound.
+  + by rewrite exprn_gt0 // normr_gt0 subr_eq0.
+  by rewrite mul1r in quotient_bound.
+rewrite (_ : f x - taylor_sum f n a x =
+    (f x - taylor_sum f n.+1 a x) + c * (x - a)^+n.+1).
+- rewrite taylor_sumS /taylor_term !fctE /c.
+  by ring.
+apply: le_trans.
+- exact: ler_normD.
+- rewrite normrM normrX mulrDl mul1r.
+  by rewrite lerD2r.
 Qed.

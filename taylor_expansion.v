@@ -151,8 +151,7 @@ case: (eqVneq x a) => [-> | x_neq_a].
   + exact: taylor_segment_subset.
   have min_lt_max : minr a x < maxr a x.
   + rewrite lt_max !gt_min !ltxx /= orbF.
-    apply: lt_total.
-    exact: x_neq_a.
+    exact: lt_total.
   have sub_neq b : b \in `]minr a x, maxr a x[%R -> x - b != 0.
   + rewrite subr_eq0.
     move=> b_in.

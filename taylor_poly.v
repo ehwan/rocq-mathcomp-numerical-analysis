@@ -80,8 +80,7 @@ Lemma taylor_linear (delta : R) :
 Proof.
 rewrite taylor_sumS taylor_sum0.
 rewrite /taylor_term !fctE.
-rewrite expr1.
-rewrite (_ : 1`! = 1%N) //.
+rewrite expr1 (_ : 1`! = 1%N) //.
 by field.
 Qed.
 
@@ -110,23 +109,10 @@ Proof.
 rewrite /taylor_term.
 rewrite derive_val !fctE.
 rewrite derive1Sn.
-(* rewrite factS natrM. *)
-rewrite !(scaler0,subr0,addr0) /=.
-rewrite scaler1.
-rewrite scalerA.
-congr(_ * _).
-(* Set Printing Parentheses. *)
-rewrite -mulrA.
-congr(_ * _).
 rewrite factS natrM.
-rewrite invfM.
-rewrite mulrAC.
-rewrite mulVf //.
-rewrite div1r.
-by exact.
-(* rewrite /GRing.scale /=.
+rewrite /GRing.scale /=.
 by field.
-Qed. *)
+Qed.
 
 Lemma derive_taylor_sum0 (x : R) : 'D_1 T_(0) x = 0.
 Proof.
