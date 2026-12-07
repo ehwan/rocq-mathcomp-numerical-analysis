@@ -55,18 +55,6 @@ Let $a, x \in I$ for an interval $I$, and suppose $f^{(k)}$ is differentiable on
 \bigl\lvert f(x)-T_n[f](x)\bigr\rvert\le \frac{L}{(n+1)!}\lvert x-a\rvert^{n+1}.
 ```
 
-## Scalar initial value problem · [ode.v](ode.v)
-
-Fix intervals $I, D_t, D_x$ with $0 \in I \subseteq D_t$, an initial value $x_0 \in \mathbb{R}$, and a function $f$ continuous on $D_t \times D_x$.
-
-`ode_solution_exists` · Proof admitted.
-
-```math
-\exists\, x \colon \mathbb{R} \to \mathbb{R}, \qquad
-x(0) = x_0, \qquad
-\forall t \in I,\quad x(t) \in D_x \;\land\; x'(t) = f(t, x(t)).
-```
-
 ## License
 
 This project uses [CeCILL-C](LICENSE), the same license as [MathComp Analysis](https://github.com/math-comp/analysis/blob/master/LICENCE).
