@@ -3,7 +3,7 @@ From mathcomp Require Import boolp classical_sets functions reals.
 From mathcomp Require Import topology tvs normedtype derive sequences.
 From mathcomp Require Import arithmetic_tactic.
 
-Require Import taylor_poly taylor_expansion.
+Require Import taylor_poly taylor_lagrange.
 
 Set Implicit Arguments.
 Unset Strict Implicit.

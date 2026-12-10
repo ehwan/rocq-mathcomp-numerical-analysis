@@ -23,36 +23,58 @@ Fix a real function $f$ and an expansion center $a$. Write $f^{(i)}$ for the $i$
 | `derive_taylor_termS` | $`\dfrac{d}{dx}t_{n+1}[f](x)=t_n[f'](x)`$ |
 | `derive_taylor_sumS` | $`\dfrac{d}{dx}T_{n+1}[f](x)=T_n[f'](x)`$ |
 
-## Peano remainder · [taylor.v](taylor.v)
+## Taylor remainder bounds · [taylor.v](taylor.v)
+
+`taylor_expansion_bound`
+
+```math
+\begin{aligned}
+&a, x \in I \quad (I \text{ an interval}), \\
+&\forall\,d < n,\ \forall\,y \in I,\quad f^{(d)} \text{ is differentiable at } y, \\
+&\forall\,y \in I,\quad \bigl\lvert f^{(n)}(y) - f^{(n)}(a)\bigr\rvert \le L\lvert y - a\rvert \\
+\Longrightarrow\quad
+&\bigl\lvert f(x) - T_n[f](x)\bigr\rvert \le \frac{L}{(n+1)!}\lvert x - a\rvert^{n+1}.
+\end{aligned}
+```
 
 `taylor_theorem` · [Taylor's theorem in one real variable](https://en.wikipedia.org/wiki/Taylor%27s_theorem#Statement_of_the_theorem)
 
 ```math
-\lim_{x\to a}\frac{f(x)-T_k[f](x)}{(x-a)^k}=0.
+\begin{aligned}
+&n \ge 1, \\
+&f^{(n-1)} \text{ is differentiable at } a, \\
+&\forall\,d < n - 1,\ \forall\,x \text{ near } a,\quad f^{(d)} \text{ is differentiable at } x \\
+\Longrightarrow\quad
+&\forall\,\varepsilon > 0,\ \forall\,x \text{ near } a,\quad \bigl\lvert f(x) - T_n[f](x)\bigr\rvert \le \varepsilon\lvert x - a\rvert^n \\
+\Longleftrightarrow\quad
+&f(x) - T_n[f](x) = o\!\left((x - a)^n\right) \qquad (x \to a).
+\end{aligned}
 ```
 
-`taylor_expansion` · Suppose $f^{(n)}$ is differentiable at $a$ and each lower derivative is differentiable near $a$. Applying `taylor_theorem` at degree $n+1$ gives
+`taylor_expansion_big_O`
 
 ```math
-f(x)-T_n[f](x)=O\!\left((x-a)^{n+1}\right)\qquad(x\to a).
+\begin{aligned}
+&f^{(n)} \text{ is differentiable at } a, \\
+&\forall\,d < n,\ \forall\,x \text{ near } a,\quad f^{(d)} \text{ is differentiable at } x \\
+\Longrightarrow\quad
+&\exists\,C > 0,\ \forall\,x \text{ near } a,\quad \bigl\lvert f(x) - T_n[f](x)\bigr\rvert \le C\lvert x - a\rvert^{n+1} \\
+\Longleftrightarrow\quad
+&f(x) - T_n[f](x) = O\!\left((x - a)^{n+1}\right) \qquad (x \to a).
+\end{aligned}
 ```
 
-## Lagrange remainder · [taylor_expansion.v](taylor_expansion.v)
-
-Let $a, x \in I$ for an interval $I$, and suppose $f^{(k)}$ is differentiable on $I$ for $k \le n$.
+## Lagrange remainder · [taylor_lagrange.v](taylor_lagrange.v)
 
 `taylor_expansion_lagrange`
 
 ```math
-\exists\,\xi\in I,\qquad f(x)=T_n[f](x)+\frac{f^{(n+1)}(\xi)}{(n+1)!}(x-a)^{n+1}.
-```
-
-## Remainder bound with a fixed center · [taylor_expansion.v](taylor_expansion.v)
-
-`taylor_expansion_bound` · Let $a, x \in I$. Suppose $f^{(k)}$ is differentiable on $I$ for $k < n$, and $\lvert f^{(n)}(y) - f^{(n)}(a)\rvert \le L\lvert y-a\rvert$ for all $y \in I$.
-
-```math
-\bigl\lvert f(x)-T_n[f](x)\bigr\rvert\le \frac{L}{(n+1)!}\lvert x-a\rvert^{n+1}.
+\begin{aligned}
+&a, x \in I \quad (I \text{ an interval}), \\
+&\forall\,d \le n,\ \forall\,y \in I,\quad f^{(d)} \text{ is differentiable at } y \\
+\Longrightarrow\quad
+&\exists\,\xi \in I,\quad f(x) = T_n[f](x) + \frac{f^{(n+1)}(\xi)}{(n+1)!}(x - a)^{n+1}.
+\end{aligned}
 ```
 
 ## License
