@@ -17,10 +17,10 @@ Local Open Scope classical_set_scope.
 Section lagrange.
 Context (R : realType) (f : R -> R) (n : nat) (a : R).
 Context (taylor_interval : interval R) (a_in : a \in taylor_interval).
-Context (F_Derivable : forall d : nat, (d <= n)%N ->
+Context (F_derivable : forall d : nat, (d <= n)%N ->
   {in taylor_interval, forall y : R, derivable (f^`(d)) y 1}).
 
-(* D = taylor_interval.  a, x in D => [min(a,x), max(a,x)] subset D. *)
+(* D = taylor_interval. a, x in D => [min(a,x), max(a,x)] subset D. *)
 Local Lemma taylor_segment_subset (x : R) : x \in taylor_interval ->
   {subset `[minr a x, maxr a x]%R <= taylor_interval}.
 Proof.
@@ -34,7 +34,7 @@ apply: interval.subset_itv.
   by case: ifP.
 Qed.
 
-(* Taylor term as a function of the center. *)
+(* Taylor term viewed as a function of the expansion center *)
 Local Abbreviation taylor_center_term x :=
   (fun d : nat => f^`(d) * cst d`!%:R^-1 * (cst x - id)^+d).
 
@@ -54,12 +54,11 @@ Proof.
 move=> d_le_n center_in.
 have df : is_derive a' 1 (f^`(d)) ('D_1 (f^`(d)) a').
 - apply: derivableP.
-  apply: F_Derivable.
-  + exact: d_le_n.
-  + exact: center_in.
+  exact: (F_derivable d_le_n center_in).
 by apply: ex_derive.
 Qed.
 
+(* Differentiate G(a') = f(x) - T_n[f](a'; x) with respect to the center a' *)
 Local Lemma derive_taylor_center_remainder (x a' : R) :
   a' \in taylor_interval ->
   (cst (f x) - \sum_(i < n.+1) taylor_center_term x i)^`() a' =
@@ -70,16 +69,19 @@ have terms_derivable (i : 'I_n.+1) : derivable (taylor_center_term x i) a' 1.
 - apply: taylor_center_term_derivable.
   + by rewrite -ltnS.
   + exact: center_in.
+
+(* Differentiate term by term *)
 rewrite derive1E /=.
 rewrite deriveB.
 - exact: derivable_cst.
-- apply: derivable_sum.
-  exact: terms_derivable.
+- exact: (derivable_sum terms_derivable).
 rewrite derive_cst sub0r.
 rewrite !fctE.
 apply: oppr_inj.
 rewrite !mulNr !opprK.
 rewrite derive_sum //=.
+
+(* Express each term derivative as a telescoping difference *)
 rewrite (_ :
     (\sum_(i < n.+1) 'D_1 (taylor_center_term x i) a') =
       \sum_(i < n.+1)
@@ -89,12 +91,14 @@ rewrite (_ :
   move=> i _.
   have df : is_derive a' 1 (f^`(i)) ('D_1 (f^`(i)) a').
   + apply: derivableP.
-    apply: F_Derivable.
+    apply: F_derivable.
     * by rewrite -ltnS.
     * exact: center_in.
   rewrite derive_val !fctE /GRing.scale /=.
   rewrite -derive1E -derive1nS.
   by ring.
+
+(* Telescope the sum by induction on n *)
 elim: n.
 - rewrite big_ord1 /=.
   rewrite !fact0 !expr0.
@@ -108,7 +112,7 @@ elim: n.
 Qed.
 
 (* Lagrange remainder:
-     exists xi in D, f(x) = T_n[f](x) + (f^{(n+1)}(xi) / (n+1)!) (x - a)^{n+1}. *)
+   exists xi in D, f(x) = T_n[f](x) + (f^{(n+1)}(xi) / (n+1)!) (x - a)^{n+1}. *)
 Lemma taylor_expansion_lagrange (x : R) :
   x \in taylor_interval ->
   exists2 xi : R, xi \in taylor_interval &
@@ -116,12 +120,14 @@ Lemma taylor_expansion_lagrange (x : R) :
 Proof.
 move=> x_in.
 case: (eqVneq x a) => [-> | x_neq_a].
-- exists a.
+- (* Trivial case x = a *)
+  exists a.
   + exact: a_in.
   + rewrite taylor_sum_center.
     rewrite subrr expr0n /=.
     by lra.
-- pose G := cst (f x) - \sum_(i < n.+1) taylor_center_term x i.
+- (* Define G(b) = f(x) - T_n[f](b; x) and P(b) = (x - b)^{n+1} *)
+  pose G := cst (f x) - \sum_(i < n.+1) taylor_center_term x i.
   pose P := (cst x - id)^+n.+1.
   have G_derivable (b : R) : b \in taylor_interval -> derivable G b 1.
   + move=> b_in.
@@ -137,17 +143,17 @@ case: (eqVneq x a) => [-> | x_neq_a].
   have dG (b : R) : b \in taylor_interval ->
       'D_1 G b = - f^`(n.+1) b * n`!%:R^-1 * (x - b)^+n.
   + move=> b_in.
-    rewrite -derive1E.
-    rewrite /G.
+    rewrite -derive1E /G.
     rewrite derive_taylor_center_remainder //=.
     by rewrite !fctE.
   have dP (b : R) : 'D_1 P b = - (n.+1%:R * (x - b)^+n).
   + rewrite /P.
     rewrite derive_val !fctE /GRing.scale /=.
     by ring.
+
+  (* Interval and non-vanishing properties on [min(a, x), max(a, x)] *)
   have closed_subset : {subset `[minr a x, maxr a x]%R <= taylor_interval}.
-  + apply: taylor_segment_subset.
-    exact: x_in.
+  + exact: (taylor_segment_subset x_in).
   have min_lt_max : minr a x < maxr a x.
   + rewrite lt_max !gt_min !ltxx /= orbF.
     exact: lt_total.
@@ -161,6 +167,8 @@ case: (eqVneq x a) => [-> | x_neq_a].
     by rewrite gt_min lt_max ltxx !orbF lt_asym.
   have succ_neq : n.+1%:R != 0 :> R.
   + by rewrite pnatr_eq0.
+
+  (* Apply Cauchy MVT to G and P on [min(a, x), max(a, x)] *)
   have [xi xi_in ratio] :
       exists2 xi : R, xi \in `]minr a x, maxr a x[%R &
         'D_1 G xi / 'D_1 P xi =
@@ -170,8 +178,7 @@ case: (eqVneq x a) => [-> | x_neq_a].
     * apply: derivable_within_continuous.
       move=> b b_in.
       apply: G_derivable.
-      apply: closed_subset.
-      exact: b_in.
+      exact: (closed_subset b b_in).
     * apply: derivable_within_continuous.
       move=> b _.
       exact: P_derivable.
@@ -179,22 +186,20 @@ case: (eqVneq x a) => [-> | x_neq_a].
       apply: derivableP.
       apply: G_derivable.
       apply: closed_subset.
-      apply: subset_itv_oo_cc.
-      exact: b_in.
+      exact: (subset_itv_oo_cc b_in).
     * move=> b _.
-      apply: derivableP.
-      exact: P_derivable.
+      exact: (derivableP (P_derivable b)).
     * move=> b b_in.
       rewrite dP oppr_eq0.
       apply: mulf_neq0.
       -- exact: succ_neq.
       -- apply: expf_neq0.
-         apply: sub_neq.
-         exact: b_in.
+         exact: (sub_neq b b_in).
+
+  (* Simplify derivative and endpoint ratios to isolate f(x) *)
   have xi_in_interval : xi \in taylor_interval.
   + apply: closed_subset.
-    apply: subset_itv_oo_cc.
-    exact: xi_in.
+    exact: (subset_itv_oo_cc xi_in).
   have derivative_ratio :
       'D_1 G xi / 'D_1 P xi = f^`(n.+1) xi / n.+1`!%:R.
   + rewrite dG //= dP.
@@ -203,8 +208,7 @@ case: (eqVneq x a) => [-> | x_neq_a].
     * by rewrite pnatr_eq0 -lt0n fact_gt0.
     have xi_power_neq : (x - xi)^+n != 0.
     * apply: expf_neq0.
-      apply: sub_neq.
-      exact: xi_in.
+      exact: (sub_neq xi xi_in).
     by field.
   have endpoint_ratio :
       (G (maxr a x) - G (minr a x)) / (P (maxr a x) - P (minr a x)) =
@@ -218,6 +222,7 @@ case: (eqVneq x a) => [-> | x_neq_a].
   have power_neq : (x - a)^+n.+1 != 0.
   + apply: expf_neq0.
     by rewrite subr_eq0.
+
   exists xi.
   + exact: xi_in_interval.
   + rewrite -derivative_ratio ratio endpoint_ratio.

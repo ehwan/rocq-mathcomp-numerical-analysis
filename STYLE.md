@@ -74,7 +74,7 @@ This document defines the coding and proof style for this repository. Follow Mat
 
 ### Lemma Application and Arguments
 - When a goal closes directly with no premises or with **1–2 short hypotheses already in context**, `exact: lemma.` or `exact: (lemma h1 h2).` is allowed.
-  - Examples: `exact: (nearW remainder_range).`, `exact: (cvgN X_cvgr).`
+  - Examples: `exact: (cvgN X_cvgr).`, `exact: (filterI nearP nearQ).`
 - When a lemma takes **3 or more premises** or requires nontrivial subproofs, apply it without arguments (`apply: lemma.`) and prove each subgoal with bullets.
 - **Disallowed forms**:
   - Placeholder `_` in lemma applications (e.g., `ler_normD _ _`, `taylor_expansion_lagrange a_in _ x_in`)
@@ -116,7 +116,7 @@ This document defines the coding and proof style for this repository. Follow Mat
 | One unit per line | `rewrite invr_gt0.` then `move=> C_pos.` | `rewrite invr_gt0 => C_pos.`, `t1; t2` |
 | `have` | `have a_in : a \in I.` then `- by ...` | `have a_in : a \in I by ...` |
 | `have :=` | `have [C C_bound] := F_analytic ...` (self-evident) | Omitting types of nontrivial intermediate claims |
-| Short application | `exact: (nearW remainder_range).` (1–2 args) | Cramming 3+ args into one-line `exact:` |
+| Short application | `exact: (cvgN X_cvgr).` (1–2 args) | Cramming 3+ args into one-line `exact:` |
 | Placeholders | `apply: le_trans.` then `- exact: ler_normD.` | `apply: (le_trans (ler_normD _ _)).` |
 | Named params | `apply: (le_trans rem_bound).` or `apply: le_trans.` | `apply: (le_trans (y := ...)).` |
 | Arithmetic | Extract key facts with `have`, then `by lra.` / `by nra.` | Manual `ler_wpM2l`/`ltW` monotonicity boilerplate |
@@ -194,7 +194,8 @@ have remainder_range (n : nat) :
 
 (* Squeeze theorem *)
 apply: squeeze_cvgr.
-- exact: (nearW remainder_range).
+- apply: nearW.
+  exact: remainder_range.
 - rewrite -oppr0.
   exact: (cvgN X_cvgr).
 - exact: X_cvgr.
