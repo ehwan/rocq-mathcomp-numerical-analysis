@@ -21,23 +21,22 @@ Definition taylor_sum (R : realType) (f : R -> R) (n : nat) (a : R) : R -> R :=
 Section taylor_polynomial.
 Context (R : realType) (f : R -> R) (a : R).
 
-Local Notation "'t_' '(' n ')'" := (taylor_term f n a).
-Local Notation "'T_' '(' n ')'" := (taylor_sum f n a).
-
-Lemma taylor_term_derivable (n : nat) (x : R) : derivable t_(n) x 1.
+Lemma taylor_term_derivable (n : nat) (x : R) :
+  derivable (taylor_term f n a) x 1.
 Proof.
 rewrite /taylor_term.
 by apply: ex_derive.
 Qed.
 
-Lemma taylor_sum_derivable (n : nat) (x : R) : derivable T_(n) x 1.
+Lemma taylor_sum_derivable (n : nat) (x : R) :
+  derivable (taylor_sum f n a) x 1.
 Proof.
 apply: derivable_sum.
 move=> i.
 exact: taylor_term_derivable.
 Qed.
 
-Lemma taylor_term0 (x : R) : t_(0) x = f a.
+Lemma taylor_term0 (x : R) : taylor_term f 0 a x = f a.
 Proof.
 rewrite /taylor_term !fctE.
 rewrite derive1n0.
@@ -45,13 +44,13 @@ rewrite fact0 expr0.
 by field.
 Qed.
 
-Lemma taylor_sum0 (x : R) : T_(0) x = f a.
+Lemma taylor_sum0 (x : R) : taylor_sum f 0 a x = f a.
 Proof.
 rewrite /taylor_sum big_ord1.
 exact: taylor_term0.
 Qed.
 
-Lemma taylor_term_centerS (n : nat) : t_(n.+1) a = 0.
+Lemma taylor_term_centerS (n : nat) : taylor_term f n.+1 a a = 0.
 Proof.
 rewrite /taylor_term !fctE.
 rewrite subrr expr0n /=.
@@ -59,12 +58,12 @@ by ring.
 Qed.
 
 Lemma taylor_sumS (n : nat) (x : R) :
-  T_(n.+1) x = T_(n) x + t_(n.+1) x.
+  taylor_sum f n.+1 a x = taylor_sum f n a x + taylor_term f n.+1 a x.
 Proof.
 by rewrite /taylor_sum big_ord_recr.
 Qed.
 
-Lemma taylor_sum_center (n : nat) : T_(n) a = f a.
+Lemma taylor_sum_center (n : nat) : taylor_sum f n a a = f a.
 Proof.
 elim: n.
 - exact: taylor_sum0.
@@ -94,9 +93,9 @@ rewrite (_ : 2`! = 2%N) //.
 by field.
 Qed.
 
-Lemma derive_taylor_term0 (x : R) : 'D_1 t_(0) x = 0.
+Lemma derive_taylor_term0 (x : R) : 'D_1 (taylor_term f 0 a) x = 0.
 Proof.
-rewrite (_ : t_(0) = cst (f a)).
+rewrite (_ : taylor_term f 0 a = cst (f a)).
 - apply: eq_fun.
   move=> x'.
   exact: taylor_term0.
@@ -104,7 +103,7 @@ exact: derive_cst.
 Qed.
 
 Lemma derive_taylor_termS (n : nat) (x : R) :
-  'D_1 t_(n.+1) x = taylor_term (f^`()) n a x.
+  'D_1 (taylor_term f n.+1 a) x = taylor_term (f^`()) n a x.
 Proof.
 rewrite /taylor_term.
 rewrite derive_val !fctE.
@@ -114,19 +113,20 @@ rewrite /GRing.scale /=.
 by field.
 Qed.
 
-Lemma derive_taylor_sum0 (x : R) : 'D_1 T_(0) x = 0.
+Lemma derive_taylor_sum0 (x : R) : 'D_1 (taylor_sum f 0 a) x = 0.
 Proof.
 rewrite /taylor_sum big_ord1.
 exact: derive_taylor_term0.
 Qed.
 
 Lemma derive_taylor_sumS (n : nat) (x : R) :
-  'D_1 T_(n.+1) x = taylor_sum (f^`()) n a x.
+  'D_1 (taylor_sum f n.+1 a) x = taylor_sum (f^`()) n a x.
 Proof.
 rewrite /taylor_sum.
 rewrite derive_sum.
 - move=> i.
   exact: taylor_term_derivable.
+
 rewrite big_ord_recl /=.
 rewrite derive_taylor_term0 add0r.
 rewrite fct_sumE.

@@ -1,9 +1,14 @@
+(* Two-stage Runge-Kutta method:
+   1. RK2              -- one step and its iteration
+   2. OneStepEstimates -- Taylor bounds for the field, solution and stages
+   3. GlobalError      -- stability and accumulation of local errors *)
+
 From mathcomp Require Import boot order ssralg ssrnum interval interval_inference.
 From mathcomp Require Import classical_sets functions reals filter.
 From mathcomp Require Import topology normedtype derive realfun sequences exp.
 
 Require Export ode.
-Require Import norm_bounds.
+Require Import norm_bounds taylor_poly taylor.
 
 Set Implicit Arguments.
 Unset Strict Implicit.
@@ -258,63 +263,42 @@ Qed.
 
 Section OneStepEstimates.
 
-(* g(b) = g(a) + dg(c) * (b - a) for an intermediate c, with
-   |c - a| <= |b - a| in either endpoint order. *)
-Local Lemma secant_from (g dg : R -> R) (I : interval R) (a b : R) :
-  {in I, forall s : R, is_derive s 1 g (dg s)} -> a \in I -> b \in I ->
-  exists c : R, [ /\ c \in I, `|c - a| <= `|b - a| & g b - g a = dg c * (b - a)].
+(* Use L / 2 <= L to keep the same coefficient in all first-order bounds. *)
+Local Lemma linear_remainder (g dg : R -> R) (I : interval R) (L a b : R) :
+  a \in I -> b \in I -> 0 <= L ->
+  {in I, forall y : R, is_derive y 1 g (dg y)} ->
+  {in I, forall y : R, `|dg y - dg a| <= L * `|y - a|} ->
+  `|g b - (g a + dg a * (b - a))| <= L * `|b - a| ^+ 2.
 Proof.
-move=> deriv aI bI.
-have ordered (u v : R) : u <= v -> u \in I -> v \in I ->
-    exists2 c : R, u <= c <= v & g v - g u = dg c * (v - u).
-- move=> uv uI vI.
-  have inside (c : R) : u <= c <= v -> c \in I.
-  + move=> between.
-    apply: between_in_interval.
-    * exact: uI.
-    * exact: vI.
-    * exact: between.
-  apply: MVT_segment.
-  + exact: uv.
-  + move=> c hc.
-    apply: deriv.
-    apply: inside.
-    apply: subset_itv_oo_cc.
-    exact: hc.
-  + apply: derivable_within_continuous.
-    move=> c /inside /deriv [dc _].
-    exact: dc.
-case: (lerP a b) => ab.
-- have [c hc slope] : exists2 c : R, a <= c <= b & g b - g a = dg c * (b - a).
-  + apply: ordered.
-    * exact: ab.
-    * exact: aI.
-    * exact: bI.
-  exists c.
-  split.
-  + apply: between_in_interval.
-    * exact: aI.
-    * exact: bI.
-    * exact: hc.
-  + move/andP: hc => [ac cb].
-    by rewrite !ger0_norm ?subr_ge0 // lerD2r.
-  + exact: slope.
-- have [c hc slope] : exists2 c : R, b <= c <= a & g a - g b = dg c * (a - b).
-  + apply: ordered => //.
-    apply: ltW.
-    exact: ab.
-  exists c.
-  split.
-  + apply: between_in_interval.
-    * exact: bI.
-    * exact: aI.
-    * exact: hc.
-  + move/andP: hc => [bc ca].
-    rewrite [`|c - a|]distrC.
-    rewrite ger0_norm ?subr_ge0 //.
-    by lra.
-  + by rewrite -[g b - g a]opprB slope -mulrN opprB.
+move=> a_in b_in L_ge0 dg_in dg_bound.
+have dg_eq (y : R) : y \in I -> g^`(1) y = dg y.
+- move=> /dg_in [dy val].
+  by rewrite derive1nS derive1E.
+
+(* Apply the interval theorem at n = 1. *)
+have bound : `|g b - taylor_sum g 1 a b| <= L / 2`!%:R * `|b - a| ^+ 2.
+- apply: (taylor_expansion_bound a_in).
+  + move=> d.
+    case: d => // d_lt y /dg_in [dy val].
+    exact: dy.
+  + move=> y y_in.
+    rewrite !dg_eq //.
+    exact: (dg_bound y y_in).
+  + exact: b_in.
+
+have linear : taylor_sum g 1 a b = g a + dg a * (b - a).
+- have shift : b = a + (b - a).
+  + by ring.
+  by rewrite [in LHS]shift taylor_linear dg_eq.
+rewrite linear (_ : 2`! = 2%N) // in bound.
+apply: (le_trans bound).
+apply: ler_wpM2r.
+- exact: sqr_ge0.
+rewrite ler_pdivrMr //.
+by lra.
 Qed.
+
+Arguments linear_remainder g dg I [L a b].
 
 Let x' (t : R) : R := f t (x t).
 
@@ -346,76 +330,52 @@ Local Lemma f_taylor_1 (t x1 s x2 : R) :
     L_partials * (`|s - t| + `|x2 - x1|) ^+ 2.
 Proof.
 move=> ht hx1 hs hx2.
-have [u [hu du et]] : exists u : R, [ /\ u \in f_domain_t,
-    `|u - t| <= `|s - t| & f s x2 - f t x2 = f_t u x2 * (s - t)].
-- have deriv : {in f_domain_t, forall r : R, is_derive r 1 (fun u : R => f u x2) (f_t r x2)}.
-  + move=> r hr.
-    rewrite derive1E.
-    apply: derivableP.
-    apply: rk2_derivable_t.
-    * exact: rk2_conditions.
-    * exact: hr.
-    * exact: hx2.
-  move/secant_from: deriv => secant.
-  apply: secant.
+(* Expand first in time at x2, then in state at t. *)
+have time_rem : `|f s x2 - (f t x2 + f_t t x2 * (s - t))| <= L_partials * `|s - t| ^+ 2.
+- apply: (linear_remainder (fun u => f u x2) (fun u => f_t u x2) f_domain_t).
   + exact: ht.
   + exact: hs.
-have [w [hw dw ex]] : exists w : R, [ /\ w \in f_domain_x,
-    `|w - x1| <= `|x2 - x1| & f t x2 - f t x1 = f_x t w * (x2 - x1)].
-- have deriv : {in f_domain_x, forall r : R, is_derive r 1 (f t) (f_x t r)}.
-  + move=> r hr.
+  + exact: L_partials_ge0.
+  + move=> u u_in.
     rewrite derive1E.
     apply: derivableP.
-    apply: rk2_derivable_x.
-    * exact: rk2_conditions.
-    * exact: ht.
-    * exact: hr.
-  move/secant_from: deriv => secant.
-  apply: secant.
+    by apply: rk2_derivable_t.
+  + move=> u u_in.
+    have [bound rest] := partials_lip ht hx2 u_in hx2.
+    by rewrite subrr normr0 addr0 in bound.
+have state_rem : `|f t x2 - (f t x1 + f_x t x1 * (x2 - x1))| <= L_partials * `|x2 - x1| ^+ 2.
+- apply: (linear_remainder (f t) (f_x t) f_domain_x).
   + exact: hx1.
   + exact: hx2.
-pose dist := `|s - t| + `|x2 - x1|.
-have bt : `|f_t u x2 - f_t t x1| <= L_partials * dist.
-- apply: le_trans.
-  + apply: proj1.
-    apply: partials_lip.
-    * exact: ht.
-    * exact: hx1.
-    * exact: hu.
-    * exact: hx2.
-  + apply: ler_wpM2l.
-    * exact: L_partials_ge0.
-    * by rewrite /dist lerD2r.
-have bx : `|f_x t w - f_x t x1| <= L_partials * dist.
-- apply: le_trans.
-  + apply: proj2.
-    apply: partials_lip.
-    * exact: ht.
-    * exact: hx1.
-    * exact: ht.
-    * exact: hw.
-  + rewrite subrr normr0 add0r.
-    apply: ler_wpM2l.
-    * exact: L_partials_ge0.
-    * apply: le_trans.
-      -- exact: dw.
-      -- by rewrite /dist lerDr //.
-have decomp : f s x2 - (f t x1 + f_t t x1 * (s - t) + f_x t x1 * (x2 - x1)) =
-    (f_t u x2 - f_t t x1) * (s - t) + (f_x t w - f_x t x1) * (x2 - x1).
-- rewrite !mulrBl.
-  rewrite -et -ex.
-  by ring.
-have dist2 : L_partials * dist ^+ 2 = L_partials * dist * `|s - t| + L_partials * dist * `|x2 - x1|.
-- rewrite /dist.
-  by ring.
-rewrite decomp dist2.
-apply: norm_sum_bound.
-- apply: norm_product_bound.
-  + exact: bt.
-  + exact: lexx.
-- apply: norm_product_bound.
-  + exact: bx.
-  + exact: lexx.
+  + exact: L_partials_ge0.
+  + move=> u u_in.
+    rewrite derive1E.
+    apply: derivableP.
+    by apply: rk2_derivable_x.
+  + move=> u u_in.
+    have [rest bound] := partials_lip ht hx1 ht u_in.
+    by rewrite subrr normr0 add0r in bound.
+
+(* Moving the time derivative back to x1 costs at most L |dx| |dt|. *)
+have cross : `|(f_t t x2 - f_t t x1) * (s - t)| <= L_partials * `|x2 - x1| * `|s - t|.
+- rewrite normrM.
+  apply: ler_wpM2r.
+  + exact: normr_ge0.
+  have [bound rest] := partials_lip ht hx1 ht hx2.
+  by rewrite subrr normr0 add0r in bound.
+
+rewrite (_ : f s x2 - (f t x1 + f_t t x1 * (s - t) + f_x t x1 * (x2 - x1)) =
+    (f s x2 - (f t x2 + f_t t x2 * (s - t))) +
+    (f t x2 - (f t x1 + f_x t x1 * (x2 - x1))) +
+    (f_t t x2 - f_t t x1) * (s - t)).
+- by ring.
+apply: le_trans.
+- apply: norm_sum_bound.
+  + exact: (norm_sum_bound time_rem state_rem).
+  + exact: cross.
+have cross_ge0 : 0 <= L_partials * `|x2 - x1| * `|s - t|.
+- by rewrite !mulr_ge0.
+by nra.
 Qed.
 
 (* The Lipschitz coefficient for x', L_f * (1 + M_x'), is nonnegative. *)
@@ -430,25 +390,71 @@ Context (t h : R).
 Context (t_in : t \in approximation_interval).
 Context (end_in : t + h \in approximation_interval).
 
-(* x(s) = x(t) + O(|s - t|), with the speed bound M_x' as coefficient. *)
+(* Compare g with the line of slope M using monotonicity of M * id - g. *)
+Local Lemma growth_bound (g dg : R -> R) (M a b : R) :
+  {in approximation_interval, forall y : R, is_derive y 1 g (dg y)} ->
+  {in approximation_interval, forall y : R, dg y <= M} ->
+  a \in approximation_interval -> b \in approximation_interval -> a <= b ->
+  g b - g a <= M * (b - a).
+Proof.
+move=> deriv upper a_in b_in ab.
+pose G := (cst M * id - g)%R.
+have dG (y : R) : y \in approximation_interval -> is_derive y 1 G (M - dg y).
+- move=> /deriv dy.
+  rewrite /G.
+  apply: is_derive_eq.
+  rewrite !fctE /GRing.scale /=.
+  by ring.
+have mono : {in approximation_interval &, {homo G : u v / u <= v}}.
+- apply: ger0_derive1_le_cc.
+  + move=> y /subset_itv_oo_cc /dG [dy val].
+    exact: dy.
+  + move=> y /subset_itv_oo_cc y_in.
+    have [dy val] := dG y y_in.
+    rewrite derive1E val subr_ge0.
+    exact: (upper y y_in).
+  + apply: derivable_within_continuous.
+    by move=> y /dG [dy val].
+have cmp := mono a b a_in b_in ab.
+rewrite /G !fctE in cmp.
+by nra.
+Qed.
+
+Arguments growth_bound g dg [M a b].
+
+(* Apply the speed bound to both x and -x in increasing time order. *)
 Local Lemma x_lipschitz (s : R) : s \in approximation_interval ->
   `|x s - x t| <= M_x' * `|s - t|.
 Proof.
 move=> hs.
-have dx : {in approximation_interval, forall r : R, is_derive r 1 x (x' r)}.
-- by move=> r /solution_at [_ _].
-have [c [hc _ slope]] : exists c : R,
-    [ /\ c \in approximation_interval, `|c - t| <= `|s - t| &
-      x s - x t = x' c * (s - t)].
-- apply: secant_from.
-  + exact: dx.
-  + exact: t_in.
-  + exact: hs.
-rewrite slope.
-apply: norm_product_bound.
-- apply: speed_bound.
-  exact: hc.
-- exact: lexx.
+have ordered (a b : R) : a \in approximation_interval -> b \in approximation_interval ->
+    a <= b -> `|x b - x a| <= M_x' * (b - a).
+- move=> a_in b_in ab.
+  rewrite ler_norml.
+  apply/andP.
+  split.
+  + rewrite -lerN2 opprK opprB.
+    rewrite (_ : x a - x b = (- x)%R b - (- x)%R a).
+    * rewrite !fctE.
+      by ring.
+    apply: (growth_bound (- x)%R (- x')%R) => //.
+    * move=> y /solution_at [ty xy dy].
+      by apply: is_deriveN.
+    * move=> y y_in.
+      move: (speed_bound y_in).
+      rewrite ler_norml opprfctE lerNl.
+      by move=> /andP [].
+  + apply: (growth_bound x x') => //.
+    * by move=> y /solution_at [ty xy].
+    * move=> y y_in.
+      move: (speed_bound y_in).
+      rewrite ler_norml.
+      by move=> /andP [].
+case: (lerP t s) => ts.
+- by apply: ordered.
+rewrite distrC.
+apply: ordered => //.
+exact: ltW.
 Qed.
 
 (* x'(s) = x'(t) + O(|s - t|) by applying the Lipschitz bound for f
@@ -478,31 +484,13 @@ Local Lemma x_taylor_1 (s : R) : s \in approximation_interval ->
   `|x s - x t - x' t * (s - t)| <= L_x' * `|s - t| ^+ 2.
 Proof.
 move=> hs.
-pose g := (x - cst (x' t) * (id - cst t))%R.
-have dg (r : R) : r \in approximation_interval -> is_derive r 1 g (x' r - x' t).
-- move=> /solution_at [_ _ dx].
-  rewrite /g.
-  apply: is_derive_eq.
-  rewrite !fctE /GRing.scale /=.
-  by ring.
-have [u [hu du slope]] : exists u : R,
-    [ /\ u \in approximation_interval, `|u - t| <= `|s - t| &
-      g s - g t = (x' u - x' t) * (s - t)].
-- move/secant_from: dg => secant.
-  apply: secant.
-  + exact: t_in.
-  + exact: hs.
-rewrite /g !fctE in slope.
-rewrite subrr mulr0 subr0 in slope.
-rewrite addrAC slope.
-rewrite expr2 mulrA.
-apply: norm_product_bound => //.
-apply: le_trans.
-- apply: x'_lipschitz.
-  exact: hu.
-- apply: ler_wpM2l.
-  + exact: L_x'_ge0.
-  + exact: du.
+rewrite -addrA -opprD.
+apply: (linear_remainder x x' approximation_interval).
+- exact: t_in.
+- exact: hs.
+- exact: L_x'_ge0.
+- by move=> y /solution_at [ty xy].
+- exact: x'_lipschitz.
 Qed.
 
 (* C_exact is a nonnegative error coefficient for both x' and x. *)
@@ -566,41 +554,51 @@ Local Lemma x_taylor_2 : 0 <= h ->
   `|x (t + h) - (x t + h * Phi h t)| <= C_exact * h ^+ 3.
 Proof.
 move=> h0.
+
+(* Subtract the quadratic term so the derivative varies by at most C h |r - t|. *)
 pose dt := (id - cst t : R -> R)%R.
-pose g := (x - (cst (x' t) * dt + cst (x'' t / 2) * dt ^+ 2))%R.
-have dg (r : R) : r \in approximation_interval ->
-    is_derive r 1 g (x' r - (x' t + x'' t * (r - t))).
-- move=> /solution_at [_ _ dx].
-  rewrite /g /dt.
-  apply: is_derive_eq.
-  rewrite !fctE /GRing.scale /=.
-  by field.
-have [u [hu du slope]] : exists u : R, [ /\ u \in approximation_interval,
-    `|u - t| <= `|t + h - t| & g (t + h) - g t =
-    (x' u - (x' t + x'' t * (u - t))) * (t + h - t)].
-- move/secant_from: dg => secant.
-  apply: secant.
+pose g := (x - cst (x'' t / 2) * dt ^+ 2)%R.
+pose dg := fun r => x' r - x'' t * (r - t).
+have inside : {subset `[t, t + h]%R <= approximation_interval}.
+- move=> r r_in.
+  apply: between_in_interval.
   + exact: t_in.
   + exact: end_in.
-have step_size : t + h - t = h.
-- by ring.
-rewrite step_size in du slope.
-rewrite [`|h|]ger0_norm // in du.
-have rem : x (t + h) - (x t + h * Phi h t) = g (t + h) - g t.
-- rewrite /g /dt /Phi !fctE.
-  by field.
-rewrite rem slope.
-rewrite [h ^+ 3]exprSr mulrA.
-apply: norm_product_bound.
-- apply: le_trans.
-  + by apply: x'_taylor_1.
-  + apply: ler_wpM2l.
-    * exact: C_exact_ge0.
-    apply: lerXn2r.
+  + move: r_in.
+    by rewrite in_itv.
+have rem : `|g (t + h) - (g t + dg t * (t + h - t))| <=
+    C_exact * h * `|t + h - t| ^+ 2.
+- apply: (linear_remainder g dg `[t, t + h]%R).
+  + by rewrite in_itv /= lexx lerDl.
+  + by rewrite in_itv /= lexx lerDl andbT.
+  + by rewrite mulr_ge0 // C_exact_ge0.
+  + move=> r /inside /solution_at [tr xr dx].
+    rewrite /g /dt /dg.
+    apply: is_derive_eq.
+    rewrite !fctE /GRing.scale /=.
+    by field.
+  + move=> r r_in.
+    have dist : `|r - t| <= h.
+    * move: (r_in).
+      rewrite in_itv /=.
+      move=> /andP [tr rh].
+      rewrite ger0_norm ?subr_ge0 //.
+      by lra.
+    rewrite /dg subrr mulr0 subr0.
+    rewrite -addrA -opprD [x'' t * (r - t) + x' t]addrC.
+    apply: le_trans.
+    * exact: (x'_taylor_1 (inside r r_in)).
+    rewrite expr2 mulrA.
+    apply: ler_wpM2r.
     * exact: normr_ge0.
-    * exact: h0.
-    * exact: du.
-- by rewrite ger0_norm.
+    by rewrite ler_wpM2l // C_exact_ge0.
+
+(* Restore the quadratic term and use h >= 0. *)
+rewrite (_ : x (t + h) - (x t + h * Phi h t) = g (t + h) - (g t + dg t * (t + h - t))).
+- rewrite /g /dt /dg /Phi !fctE.
+  by field.
+apply: (le_trans rem).
+by rewrite addrAC subrr add0r ger0_norm // -mulrA -exprS.
 Qed.
 
 Let K_2_taylor_1_approx : R :=
