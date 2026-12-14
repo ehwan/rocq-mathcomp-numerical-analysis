@@ -23,12 +23,11 @@ This document defines the coding and proof style for this repository. Follow Mat
      1. taylor_bound         -- 1D Taylor bound via Cauchy MVT
      2. taylor_bound_v       -- normedModType generalization along line segments
      3. local_taylor_helpers -- neighborhood and local derivative utilities
-     4. taylor_peano         -- Peano (little-o) remainder theorem
-     5. taylor_big_O         -- local big-O remainder bound *)
+     4. local_taylor         -- Peano and local big-O remainder bounds *)
   ```
 
 - **`Section` and `Context` scope**:
-  - Put hypotheses in `Context` only when multiple lemmas in the section share them.
+  - In nested sections, put shared parameters in the outer `Context`. Declare parameters that must vary between applications in each subsection. Use named `Hypothesis` declarations for assumptions shared by lemmas in a subsection (see Example B).
   - Keep single-theorem hypotheses directly in the `Lemma`/`Theorem` statement so the declaration is self-contained.
 - **Abbreviations (`Local Abbreviation` / `pose` over `Local Notation`)**:
   - Avoid custom syntax `Local Notation` such as `R_(d; i)` or `T_(n)`.
@@ -122,7 +121,7 @@ This document defines the coding and proof style for this repository. Follow Mat
 | Arithmetic | Extract key facts with `have`, then `by lra.` / `by nra.` | Manual `ler_wpM2l`/`ltW` monotonicity boilerplate |
 | Comments & spacing | English + ASCII math, medium density, blank lines | Korean prose, Unicode math, dense unspaced blocks |
 | Abbreviations | `Local Abbreviation`, `pose`, original names in public API | `Local Notation "'T_' '(' n ')'"` |
-| `Context` | Shared hypotheses across multiple lemmas | Single-theorem hypotheses hoisted into `Context` |
+| Nested sections | Outer `Context` for shared parameters, inner `Hypothesis` for shared assumptions | Hoisting a parameter that must vary between applications |
 
 ---
 
@@ -204,29 +203,29 @@ Qed.
 End analytic.
 ```
 
-### Example B — Multi-premise Application, `le_trans`, and Self-contained Single Lemma (modeled on [taylor.v](./taylor.v) `taylor_big_O`)
+### Example B — Shared Context and `le_trans` (excerpt from [taylor.v](./taylor.v) `local_taylor`)
 
 ```coq
-Section taylor_big_O.
-Context (R : realType) (f : R -> R) (a : R).
+Section taylor_remainders.
+Context (R : realType) (a : R) (n : nat).
+
+(* The interval bound and neighborhood helpers are omitted here. *)
+
+Section local_taylor.
+Context (f : R -> R).
+Hypothesis df_near : forall d : nat, (d < n)%N ->
+  \forall x \near a, derivable (f^`(d)) x 1.
+Hypothesis df_n : derivable (f^`(n)) a 1.
+
+(* The proof of taylor_theorem is omitted here. *)
 
 (* Local big-O remainder: exists C > 0, |f(x) - T_n[f](x)| <= C |x - a|^{n+1} near a *)
-Lemma taylor_expansion_big_O (n : nat) :
-  derivable (f^`(n)) a 1 ->
-  (forall d : nat, (d < n)%N -> \forall x \near a, derivable (f^`(d)) x 1) ->
+Lemma taylor_expansion_big_O :
   exists2 C : R, 0 < C &
     \forall x \near a, `|f x - taylor_sum f n a x| <= C * `|x - a|^+n.+1.
 Proof.
-move=> F_derivable F_derivable_near.
-
 (* Peano theorem at n + 1 with eps = 1 *)
-have peano :
-    \forall x \near a, `|f x - taylor_sum f n.+1 a x| <= 1 * `|x - a|^+n.+1.
-- apply: taylor_theorem.
-  + exact: ltn0Sn.
-  + exact: F_derivable.
-  + exact: F_derivable_near.
-  + exact: ltr01.
+have peano := taylor_theorem ltr01.
 
 (* Set c = f^{(n+1)}(a) / (n+1)! and C = 1 + |c| > 0 *)
 pose c := f^`(n.+1) a / n.+1`!%:R.
@@ -250,5 +249,6 @@ apply: le_trans.
   exact: rem_bound.
 Qed.
 
-End taylor_big_O.
+End local_taylor.
+End taylor_remainders.
 ```

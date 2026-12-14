@@ -41,13 +41,12 @@ Fix a real function $f$ and an expansion center $a$. Write $f^{(i)}$ for the $i$
 
 ```math
 \begin{aligned}
-&n \ge 1, \\
-&f^{(n-1)} \text{ is differentiable at } a, \\
-&\forall\,d < n - 1,\ \forall\,x \text{ near } a,\quad f^{(d)} \text{ is differentiable at } x \\
+&f^{(n)} \text{ is differentiable at } a, \\
+&\forall\,d < n,\ \forall\,x \text{ near } a,\quad f^{(d)} \text{ is differentiable at } x \\
 \Longrightarrow\quad
-&\forall\,\varepsilon > 0,\ \forall\,x \text{ near } a,\quad \bigl\lvert f(x) - T_n[f](x)\bigr\rvert \le \varepsilon\lvert x - a\rvert^n \\
+&\forall\,\varepsilon > 0,\ \forall\,x \text{ near } a,\quad \bigl\lvert f(x) - T_{n+1}[f](x)\bigr\rvert \le \varepsilon\lvert x - a\rvert^{n+1} \\
 \Longleftrightarrow\quad
-&f(x) - T_n[f](x) = o\!\left((x - a)^n\right) \qquad (x \to a).
+&f(x) - T_{n+1}[f](x) = o\!\left((x - a)^{n+1}\right) \qquad (x \to a).
 \end{aligned}
 ```
 
