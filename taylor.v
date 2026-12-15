@@ -406,8 +406,9 @@ apply: DeriveDef.
   by rewrite !fctE -derive1E -derive1nS derive_taylor_sumS -derive1nS.
 Qed.
 
-(* d + i = n, y in D => |remainder d i y| <= (L / (i+1)!) |y - a|^{i+1} *)
-Local Lemma taylor_remainder_bound (i d : nat) :
+(* Induct on the Taylor degree i, varying the derivative order d with d + i = n.
+   The base case (d, i) = (n, 0) uses df_n_bound; (0, n) gives the desired bound. *)
+Local Lemma taylor_remainder_bound_induction (i d : nat) :
   (d + i = n)%N ->
   {in taylor_interval, forall y : R,
     `|remainder d i y| <= L / i.+1`!%:R * `|y - a|^+i.+1}.
@@ -524,7 +525,7 @@ Lemma taylor_expansion_bound (x : R) :
 Proof.
 move=> x_in.
 change (`|remainder 0 n x| <= L / n.+1`!%:R * `|x - a|^+n.+1).
-apply: taylor_remainder_bound.
+apply: taylor_remainder_bound_induction.
 - exact: add0n.
 - exact: x_in.
 Qed.
