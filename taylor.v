@@ -2,11 +2,12 @@
    1. local_taylor_helpers -- neighborhood and local derivative utilities
    2. taylor_remainders    -- bounds at a fixed center and order
       - taylor_bound       -- interval bound via Cauchy MVT
-      - local_taylor       -- Peano and local big-O remainder bounds *)
+      - local_taylor       -- Peano and local big-O remainder bounds
+   3. taylor_bound_v       -- fixed-direction bounds on segments and convex sets *)
 
 From mathcomp Require Import boot order ssralg ssrnum interval interval_inference.
 From mathcomp Require Import boolp classical_sets functions reals.
-From mathcomp Require Import topology tvs normedtype derive realfun.
+From mathcomp Require Import topology tvs normedtype derive realfun convex.
 From mathcomp Require Import arithmetic_tactic zify.
 
 Require Import taylor_poly.
@@ -693,3 +694,102 @@ Qed.
 
 End local_taylor.
 End taylor_remainders.
+
+Section taylor_bound_v.
+Context (R : realType) (V : normedModType R) (a : V) (n : nat).
+Context (f : V -> R) (D : set V) (L : R).
+Hypothesis D_convex : convex_set D.
+Hypothesis a_in : D a.
+
+(* Convexity keeps a + t *: h on the segment from a to a + h in D. *)
+Local Lemma taylor_segment_subset_v (h : V) : D (a + h) ->
+  {in `[0, 1]%R, forall t : R, D (a + t *: h)}.
+Proof.
+move=> endpoint_in t t_in.
+move: t_in.
+rewrite in_itv /=.
+move=> /andP [t_ge0 t_le1].
+rewrite (_ : a + t *: h = t *: (a + h) + (1 - t) *: a).
+- rewrite scalerDr scalerBl scale1r.
+  by rewrite addrAC [t *: a + (a - t *: a)]addrC subrK.
+have segment := D_convex (Itv01 t_ge0 t_le1) (mem_set endpoint_in) (mem_set a_in).
+exact: (set_mem segment).
+Qed.
+
+(* Apply the scalar bound to t |-> f(a + t *: h) for a fixed direction h. *)
+Lemma taylor_segment_bound (h : V) :
+  (forall d : nat, (d < n)%N ->
+    {in `[0, 1]%R, forall t : R, derivable ('D_h^(d) f) (a + t *: h) h}) ->
+  {in `[0, 1]%R, forall t : R,
+    `|'D_h^(n) f (a + t *: h) - 'D_h^(n) f a| <= L * `|h|^+n.+1 * `|t|} ->
+  `|f (a + h) - taylor_sum_v f n a (a + h)| <= L / n.+1`!%:R * `|h|^+n.+1.
+Proof.
+move=> segment_df segment_estimate.
+
+(* Evaluate the line and its Taylor sum at the endpoint. *)
+have line1 : line a h f 1 = f (a + h).
+- by rewrite /line scale1r.
+have zero_in : (0 : R) \in `[0, 1]%R.
+- by rewrite in_itv /= lexx ler01.
+have one_in : (1 : R) \in `[0, 1]%R.
+- by rewrite in_itv /= ler01 lexx.
+
+(* Transfer directional differentiability to the line on [0, 1]. *)
+have line_derivable : forall d : nat, (d < n)%N ->
+    {in `[0, 1]%R, forall t : R, derivable ((line a h f)^`(d)) t 1}.
+- move=> d dn t t_in.
+  rewrite derive1n_line.
+  apply/derivable_line.
+  apply: segment_df.
+  + exact: dn.
+  + exact: t_in.
+
+(* On the line the order-n variation is bounded by L |h|^{n+1} |t|. *)
+have line_derivative_bound :
+    {in `[0, 1]%R, forall t : R,
+      `|(line a h f)^`(n) t - (line a h f)^`(n) 0| <= (L * `|h|^+n.+1) * `|t - 0|}.
+- move=> t t_in.
+  rewrite derive1n_line /line scale0r addr0 subr0.
+  exact: segment_estimate t t_in.
+
+(* Apply the scalar bound to line a h f on [0, 1] at t = 1. *)
+have line_bound :
+    `|line a h f 1 - taylor_sum (line a h f) n 0 1| <=
+      (L * `|h|^+n.+1) / n.+1`!%:R * `|1 - 0|^+n.+1.
+- apply: taylor_expansion_bound.
+  + exact: zero_in.
+  + exact: line_derivable.
+  + exact: line_derivative_bound.
+  + exact: one_in.
+rewrite line1 taylor_sum_line subr0 normr1 expr1n mulr1 in line_bound.
+rewrite mulrAC in line_bound.
+exact: line_bound.
+Qed.
+
+(* The same L controls all points y in D and all directions h. *)
+Lemma taylor_expansion_bound_v :
+  (forall d : nat, (d < n)%N ->
+    forall y : V, D y -> forall h : V, derivable ('D_h^(d) f) y h) ->
+  (forall y : V, D y -> forall h : V,
+    `|'D_h^(n) f y - 'D_h^(n) f a| <= L * `|h|^+n * `|y - a|) ->
+  forall h : V, D (a + h) ->
+    `|f (a + h) - taylor_sum_v f n a (a + h)| <= L / n.+1`!%:R * `|h|^+n.+1.
+Proof.
+move=> df_D df_n_bound h endpoint_in.
+have segment_in := taylor_segment_subset_v endpoint_in.
+apply: taylor_segment_bound.
+- move=> d dn t t_in.
+  apply: df_D.
+  + exact: dn.
+  + exact: (segment_in t t_in).
+
+(* At y = a + t *: h, |h|^n |y - a| = |h|^{n+1} |t|. *)
+move=> t t_in.
+have point_in := segment_in t t_in.
+have step := df_n_bound (a + t *: h) point_in h.
+rewrite [a + t *: h - a]addrAC subrr add0r normrZ in step.
+rewrite [`|t| * `|h|]mulrC mulrA in step.
+by rewrite exprSr mulrA.
+Qed.
+
+End taylor_bound_v.

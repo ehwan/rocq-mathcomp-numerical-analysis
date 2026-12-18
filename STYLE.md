@@ -29,6 +29,7 @@ This document defines the coding and proof style for this repository. Follow Mat
 - **`Section` and `Context` scope**:
   - In nested sections, put shared parameters in the outer `Context`. Declare parameters that must vary between applications in each subsection. Use named `Hypothesis` declarations for assumptions shared by lemmas in a subsection (see Example B).
   - Keep single-theorem hypotheses directly in the `Lemma`/`Theorem` statement so the declaration is self-contained.
+- **Iterated directional derivatives**: Use the public notation `'D_h^(d) f` for `derive_n d h f` from `taylor_poly.v`. Keep the direction explicit, as in `derivable ('D_h^(d) f) y h`. Use `'D_h f` for the ordinary first derivative.
 - **Abbreviations (`Local Abbreviation` / `pose` over `Local Notation`)**:
   - Avoid custom syntax `Local Notation` such as `R_(d; i)` or `T_(n)`.
   - Use original definition names (`taylor_sum`, `taylor_term`) in public `Lemma`/`Theorem` statements.
@@ -120,6 +121,7 @@ This document defines the coding and proof style for this repository. Follow Mat
 | Named params | `apply: (le_trans rem_bound).` or `apply: le_trans.` | `apply: (le_trans (y := ...)).` |
 | Arithmetic | Extract key facts with `have`, then `by lra.` / `by nra.` | Manual `ler_wpM2l`/`ltW` monotonicity boilerplate |
 | Comments & spacing | English + ASCII math, medium density, blank lines | Korean prose, Unicode math, dense unspaced blocks |
+| Iterated directional derivatives | `'D_h^(d) f` | Hiding the direction in a local notation |
 | Abbreviations | `Local Abbreviation`, `pose`, original names in public API | `Local Notation "'T_' '(' n ')'"` |
 | Nested sections | Outer `Context` for shared parameters, inner `Hypothesis` for shared assumptions | Hoisting a parameter that must vary between applications |
 
