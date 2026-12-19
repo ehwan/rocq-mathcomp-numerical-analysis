@@ -44,7 +44,8 @@ Proof.
 rewrite /taylor_sum !fct_sumE.
 apply: eq_bigr.
 move=> i _.
-by rewrite /taylor_term !fctE.
+rewrite /taylor_term !fctE.
+by rewrite -mulrA mulrC.
 Qed.
 
 Local Lemma taylor_center_term_derivable (x : R) (d : nat) (a' : R) :

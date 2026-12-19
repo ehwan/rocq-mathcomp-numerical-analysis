@@ -4,12 +4,12 @@ This project formalizes results in numerical analysis using Rocq and MathComp An
 
 ## Taylor polynomials · [taylor_poly.v](taylor_poly.v)
 
-Fix a real function $f$ and an expansion center $a$. Write $f^{(i)}$ for the $i$th derivative, with $f^{(0)}=f$. The center stays fixed when differentiating with respect to $x$.
+Let $R$ be a `realType` and $W$ a `normedModType R`. Fix $f : R \to W$ and an expansion center $a \in R$. Write $f^{(i)}$ for the $i$th derivative, with $f^{(0)}=f$. The center stays fixed when differentiating with respect to $x$.
 
 | Definition | Notation | Formula |
 | --- | --- | --- |
-| `taylor_term (R : realType) (f : R -> R) (i : nat) (a : R)` | $`t_i[f]`$ | $`x \mapsto \dfrac{f^{(i)}(a)}{i!}(x-a)^i`$ |
-| `taylor_sum (R : realType) (f : R -> R) (n : nat) (a : R)` | $`T_n[f]`$ | $`x \mapsto \displaystyle\sum_{i=0}^{n}t_i[f](x)`$ |
+| `taylor_term (R : realType) (W : normedModType R) (f : R -> W) (i : nat) (a : R)` | $`t_i[f]`$ | $`x \mapsto \dfrac{(x-a)^i}{i!}\,f^{(i)}(a)`$ |
+| `taylor_sum (R : realType) (W : normedModType R) (f : R -> W) (n : nat) (a : R)` | $`T_n[f]`$ | $`x \mapsto \displaystyle\sum_{i=0}^{n}t_i[f](x)`$ |
 
 | Lemma | Statement |
 | --- | --- |
@@ -17,8 +17,8 @@ Fix a real function $f$ and an expansion center $a$. Write $f^{(i)}$ for the $i$
 | `taylor_term0`, `taylor_sum0` | $`t_0[f](x)=T_0[f](x)=f(a)`$ |
 | `taylor_term_centerS`, `taylor_sum_center` | At the center, $`t_{n+1}[f](a)=0`$ and $`T_n[f](a)=f(a)`$. |
 | `taylor_sumS` | $`T_{n+1}[f](x)=T_n[f](x)+t_{n+1}[f](x)`$ |
-| `taylor_linear` | $`T_1[f](a+\delta)=f(a)+f'(a)\delta`$ |
-| `taylor_quadratic` | $`T_2[f](a+\delta)=f(a)+f'(a)\delta+\dfrac{f''(a)}{2}\delta^2`$ |
+| `taylor_linear` | $`T_1[f](a+\delta)=f(a)+\delta\,f'(a)`$ |
+| `taylor_quadratic` | $`T_2[f](a+\delta)=f(a)+\delta\,f'(a)+\dfrac{\delta^2}{2}\,f''(a)`$ |
 | `derive_taylor_term0`, `derive_taylor_sum0` | $`\dfrac{d}{dx}t_0[f](x)=\dfrac{d}{dx}T_0[f](x)=0`$ |
 | `derive_taylor_termS` | $`\dfrac{d}{dx}t_{n+1}[f](x)=t_n[f'](x)`$ |
 | `derive_taylor_sumS` | $`\dfrac{d}{dx}T_{n+1}[f](x)=T_n[f'](x)`$ |
@@ -31,11 +31,21 @@ Fix a real function $f$ and an expansion center $a$. Write $f^{(i)}$ for the $i$
 \begin{aligned}
 &a, x \in I \quad (I \text{ an interval}), \\
 &\forall\,d < n,\ \forall\,y \in I,\quad f^{(d)} \text{ is differentiable at } y, \\
-&\forall\,y \in I,\quad \bigl\lvert f^{(n)}(y) - f^{(n)}(a)\bigr\rvert \le L\lvert y - a\rvert \\
+&\forall\,y \in I,\quad \bigl\lVert f^{(n)}(y) - f^{(n)}(a)\bigr\rVert \le L\lvert y - a\rvert \\
 \Longrightarrow\quad
-&\bigl\lvert f(x) - T_n[f](x)\bigr\rvert \le \frac{L}{(n+1)!}\lvert x - a\rvert^{n+1}.
+&\bigl\lVert f(x) - T_n[f](x)\bigr\rVert \le \frac{L}{(n+1)!}\lvert x - a\rvert^{n+1}.
 \end{aligned}
 ```
+
+`taylor_expansion_bound_derivative` gives the same bound when $f^{(d)}$ is differentiable on $I$ for every $d \le n$ and $\lVert f^{(n+1)}(y)\rVert \le L$ on $I$. The [Taylor series convergence proof](taylor_analytic.v) uses this form.
+
+For $f : V \to W$ with $V$ another `normedModType R`, `taylor_segment_bound` applies `taylor_expansion_bound` to $g(t)=f(a+t h)$ on $[0,1]$. The identity `taylor_sum_line` identifies $T_n[g](1)$ with the directional polynomial
+
+```math
+T_n[f](a+h) = \sum_{i=0}^n \frac{1}{i!} D_h^i f(a).
+```
+
+`taylor_expansion_bound_v` uses convexity to keep the segment inside the domain.
 
 `taylor_theorem` · [Taylor's theorem in one real variable](https://en.wikipedia.org/wiki/Taylor%27s_theorem#Statement_of_the_theorem)
 
@@ -44,7 +54,7 @@ Fix a real function $f$ and an expansion center $a$. Write $f^{(i)}$ for the $i$
 &f^{(n)} \text{ is differentiable at } a, \\
 &\forall\,d < n,\ \forall\,x \text{ near } a,\quad f^{(d)} \text{ is differentiable at } x \\
 \Longrightarrow\quad
-&\forall\,\varepsilon > 0,\ \forall\,x \text{ near } a,\quad \bigl\lvert f(x) - T_{n+1}[f](x)\bigr\rvert \le \varepsilon\lvert x - a\rvert^{n+1} \\
+&\forall\,\varepsilon > 0,\ \forall\,x \text{ near } a,\quad \bigl\lVert f(x) - T_{n+1}[f](x)\bigr\rVert \le \varepsilon\lvert x - a\rvert^{n+1} \\
 \Longleftrightarrow\quad
 &f(x) - T_{n+1}[f](x) = o\!\left((x - a)^{n+1}\right) \qquad (x \to a).
 \end{aligned}
@@ -57,7 +67,7 @@ Fix a real function $f$ and an expansion center $a$. Write $f^{(i)}$ for the $i$
 &f^{(n)} \text{ is differentiable at } a, \\
 &\forall\,d < n,\ \forall\,x \text{ near } a,\quad f^{(d)} \text{ is differentiable at } x \\
 \Longrightarrow\quad
-&\exists\,C > 0,\ \forall\,x \text{ near } a,\quad \bigl\lvert f(x) - T_n[f](x)\bigr\rvert \le C\lvert x - a\rvert^{n+1} \\
+&\exists\,C > 0,\ \forall\,x \text{ near } a,\quad \bigl\lVert f(x) - T_n[f](x)\bigr\rVert \le C\lvert x - a\rvert^{n+1} \\
 \Longleftrightarrow\quad
 &f(x) - T_n[f](x) = O\!\left((x - a)^{n+1}\right) \qquad (x \to a).
 \end{aligned}
@@ -65,7 +75,7 @@ Fix a real function $f$ and an expansion center $a$. Write $f^{(i)}$ for the $i$
 
 ## Lagrange remainder · [taylor_lagrange.v](taylor_lagrange.v)
 
-`taylor_expansion_lagrange`
+The Lagrange equality `taylor_expansion_lagrange` assumes $f : R \to R$.
 
 ```math
 \begin{aligned}
