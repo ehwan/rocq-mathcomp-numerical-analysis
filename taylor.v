@@ -1,14 +1,15 @@
 (* Taylor remainder theorems:
-   1. local_taylor_helpers and vector_comparison -- derivatives and norm bounds
-   2. taylor_remainders    -- bounds at a fixed center and order
+   1. local_taylor_helpers -- local derivatives and difference quotients
+   2. vector_comparison and interval_comparison -- Cauchy mean value inequality
+   3. taylor_remainders    -- bounds at a fixed center and order
       - taylor_bound       -- interval bound for R -> W
       - local_taylor       -- Peano and local big-O remainder bounds
-   3. taylor_bound_v       -- segment and convex set bounds for V -> W *)
+   4. taylor_bound_v       -- segment and convex set bounds for V -> W *)
 
 From mathcomp Require Import boot order ssralg ssrnum interval interval_inference.
 From mathcomp Require Import boolp classical_sets functions reals.
 From mathcomp Require Import topology tvs normedtype derive realfun convex.
-From mathcomp Require Import arithmetic_tactic zify field_tactic.
+From mathcomp Require Import arithmetic_tactic zify.
 
 Require Import taylor_poly.
 
@@ -364,137 +365,178 @@ End local_taylor_helpers.
 Section vector_comparison.
 Context (R : realType) (W : normedModType R).
 
-(* At a positive maximum point of |u| - p, compare left difference quotients. *)
-Local Lemma derivative_at_norm_max (u : R -> W) (p : R -> R) (c : R) :
-  0 < c -> derivable u c 1 -> derivable p c 1 ->
-  {in `[0, c]%R, forall t : R, `|u t| - p t <= `|u c| - p c} ->
-  p^`() c <= `|u^`() c|.
+(* A continuous gap vanishing at both endpoints attains its largest
+   absolute value inside the interval, even when it vanishes everywhere. *)
+Local Lemma interior_norm_max (F : R -> R) (a b : R) :
+  a < b -> {within `[a, b], continuous F} -> F a = 0 -> F b = 0 ->
+  exists2 c : R, c \in `]a, b[%R &
+    {in `[a, b]%R, forall t : R, `|F t| <= `|F c|}.
 Proof.
-move=> c_pos du dp max_at_c.
-have p_cvg := cvg_dnbhs_at_left (cvg_derive_quotient dp).
-have u_cvg := cvg_dnbhs_at_left (cvg_derive_quotient du).
-apply: (ler_cvg_to p_cvg (cvg_norm u_cvg)).
-have left_near : \forall t \near c^'-, 0 <= t /\ t < c.
-- exact: (filterI (nbhs_left_ge c_pos) (nbhs_left_lt c)).
-move: left_near.
-apply: filterS.
-move=> t [t_ge0 t_lt_c].
-have t_in : t \in `[0, c]%R.
-- by rewrite in_itv /= t_ge0 ltW.
-have max_bound := max_at_c t t_in.
-have norm_bound : `|u c| - `|u t| <= `|u t - u c|.
-- rewrite distrC.
-  apply: le_trans.
-  + exact: ler_norm.
-  + exact: ler_dist_dist.
-
-(* Since t - c < 0, multiplying by its inverse reverses the inequality. *)
-have inv_neg : (t - c)^-1 < 0.
-- by rewrite invr_lt0 subr_lt0.
-rewrite normrZ ltr0_norm // mulNr -mulrN.
-change ((t - c)^-1 * (p t - p c) <= (t - c)^-1 * - `|u t - u c|).
-rewrite ler_nM2l //.
-by lra.
+move=> ab cont Fa Fb.
+have cont_norm : {within `[a, b], continuous (fun t => `|F t|)}.
+- move=> t.
+  apply: cvg_norm.
+  exact: cont.
+have [c c_in largest] := EVT_max (ltW ab) cont_norm.
+case: (boolP (c \in `]a, b[%R)) => [inside | endpoint].
+- exists c.
+  + exact: inside.
+  + exact: largest.
+- have Fc : F c = 0.
+  + case: (eqVneq c a) => [-> | ca].
+    * exact: Fa.
+    case: (eqVneq c b) => [-> | cb].
+    * exact: Fb.
+    have inside : c \in `]a, b[%R.
+    * by rewrite in_itv /= !lt_def !(itvP c_in) ca eq_sym cb.
+    by rewrite inside in endpoint.
+  exists ((a + b) / 2).
+  + exact: (mid_in_itvoo ab).
+  + move=> t t_in.
+    apply: (le_trans (largest t t_in)).
+    by rewrite Fc normr0 normr_ge0.
 Qed.
 
-(* If |u'| < p' on [0,1], the maximum of |u| - p must occur at zero. *)
-Local Lemma norm_derivative_comparison (u : R -> W) (p : R -> R) :
-  u 0 = 0 -> p 0 = 0 ->
-  {in `[0, 1]%R, forall t : R, derivable u t 1} ->
-  {in `[0, 1]%R, forall t : R, derivable p t 1} ->
-  {in `[0, 1]%R, forall t : R, `|u^`() t| < p^`() t} ->
-  {in `[0, 1]%R, forall t : R, `|u t| <= p t}.
+(* A one-sided bound on increments controls both signs of the derivative
+   at an interior point. Only the difference quotients of p and f are used. *)
+Local Lemma norm_slope_bound (f : R -> W) (p : R -> R) (a b c : R) :
+  c \in `]a, b[%R -> derivable f c 1 -> derivable p c 1 ->
+  {in `[a, b]%R, forall t : R, p t - p c <= `|f t - f c|} ->
+  `|p^`() c| <= `|f^`() c|.
 Proof.
-move=> u0 p0 du dp strict.
-pose gap (t : R) := `|u t| - p t.
-have gap_cont : {within `[0, 1], continuous gap}.
-- apply/continuous_in_subspaceT.
-  move=> t.
-  rewrite inE.
-  move=> t_in.
+rewrite in_itv /=.
+move=> /andP [ac cb] df dp increment.
+have p_cvg := cvg_derive_quotient dp.
+have f_cvg := cvg_derive_quotient df.
+rewrite ler_norml.
+apply/andP.
+split.
+- (* For t < c the denominator is negative. *)
+  rewrite lerNl.
+  apply: (ler_cvg_to (cvgN (cvg_dnbhs_at_left p_cvg))
+                     (cvg_norm (cvg_dnbhs_at_left f_cvg))).
+  have left_near : \forall t \near c^'-, a <= t /\ t < c.
+  + exact: (filterI (nbhs_left_ge ac) (nbhs_left_lt c)).
+  move: left_near.
+  apply: filterS.
+  move=> t [at_least t_lt_c].
+  have t_in : t \in `[a, b]%R.
+  + by rewrite in_itv /= at_least (ltW (lt_trans t_lt_c cb)).
+  have inv_neg : (t - c)^-1 < 0.
+  + by rewrite invr_lt0 subr_lt0.
+  rewrite !fctE normrZ ltr0_norm // mulNr lerN2.
+  change ((t - c)^-1 * `|f t - f c| <= (t - c)^-1 * (p t - p c)).
+  rewrite ler_nM2l //.
+  exact: (increment t t_in).
+- (* For t > c the denominator is positive. *)
+  apply: (ler_cvg_to (cvg_dnbhs_at_right p_cvg)
+                     (cvg_norm (cvg_dnbhs_at_right f_cvg))).
+  have right_near : \forall t \near c^'+, c < t /\ t <= b.
+  + exact: (filterI (nbhs_right_gt c) (nbhs_right_le cb)).
+  move: right_near.
+  apply: filterS.
+  move=> t [c_lt_t at_most].
+  have t_in : t \in `[a, b]%R.
+  + by rewrite in_itv /= at_most (ltW (lt_trans ac c_lt_t)).
+  have inv_pos : 0 < (t - c)^-1.
+  + by rewrite invr_gt0 subr_gt0.
+  rewrite normrZ gtr0_norm //.
+  change ((t - c)^-1 * (p t - p c) <= (t - c)^-1 * `|f t - f c|).
+  rewrite ler_pM2l //.
+  exact: (increment t t_in).
+Qed.
+
+(* Cauchy's mean value inequality for a normed-space-valued numerator. *)
+Lemma cauchy_MVT_norm (f df : R -> W) (g dg : R -> R) (a b : R) :
+  a < b ->
+  {within `[a, b], continuous f} ->
+  {within `[a, b], continuous g} ->
+  (forall t : R, t \in `]a, b[%R -> is_derive t 1 f (df t)) ->
+  (forall t : R, t \in `]a, b[%R -> is_derive t 1 g (dg t)) ->
+  (forall t : R, t \in `]a, b[%R -> dg t != 0) ->
+  exists2 c : R, c \in `]a, b[%R &
+    `|f b - f a| / `|g b - g a| <= `|df c| / `|dg c|.
+Proof.
+move=> ab cf cg f_df g_dg dg_neq0.
+have denom_neq0 := differentiable_subr_neq0 ab cg g_dg dg_neq0.
+
+(* The gap is zero at both endpoints. Maximize its absolute value. *)
+pose k := `|f b - f a| / (g b - g a).
+pose p (t : R) := k * g t.
+pose gap (t : R) := `|f t - f a| - (p t - p a).
+have gap_cont : {within `[a, b], continuous gap}.
+- move=> t.
   apply: cvgB.
   + apply: cvg_norm.
-    apply: differentiable_continuous.
-    apply/derivable1_diffP.
-    exact: (du t t_in).
-  + apply: differentiable_continuous.
-    apply/derivable1_diffP.
-    exact: (dp t t_in).
+    apply: cvgB.
+    * exact: cf.
+    * exact: cvg_cst.
+  + apply: cvgB.
+    * apply: cvgM.
+      -- exact: cvg_cst.
+      -- exact: cg.
+    * exact: cvg_cst.
+have gap_a : gap a = 0.
+- by rewrite /gap !subrr normr0 subr0.
+have gap_b : gap b = 0.
+- by rewrite /gap /p -mulrBr /k divfK // subrr.
+have [c c_in largest] := interior_norm_max ab gap_cont gap_a gap_b.
+have [f_derivable f_val] := f_df c c_in.
+have dp : is_derive c 1 p (k * dg c).
+- apply: is_deriveZ.
+  exact: (g_dg c c_in).
+have [p_derivable p_val] := dp.
 
-have [c c_in max_at_c] := EVT_max ler01 gap_cont.
-move: (c_in).
-rewrite in_itv /=.
-move=> /andP [c_ge0 c_le1].
-case: (eqVneq c 0) => [c_zero | c_neq0].
-- move=> t t_in.
-  have bound := max_at_c t t_in.
-  by rewrite /gap c_zero u0 p0 normr0 subr0 subr_le0 in bound.
-- have slope : p^`() c <= `|u^`() c|.
-  + apply: derivative_at_norm_max.
-    * by rewrite lt_def c_ge0 c_neq0.
-    * exact: (du c c_in).
-    * exact: (dp c c_in).
+(* The sign of the gap selects p or -p. The reverse triangle inequality
+   bounds the corresponding scalar increments by the norm of f(t) - f(c). *)
+have dist (t : R) : `| `|f t - f a| - `|f c - f a| | <= `|f t - f c|.
+- have triangle := ler_dist_dist (f t - f a) (f c - f a).
+  by rewrite opprB addrA subrK in triangle.
+have slope : `|p^`() c| <= `|f^`() c|.
+- case: (leP 0 (gap c)) => sign.
+  + rewrite -[p^`() c]opprK normrN.
+    rewrite derive1E -deriveN // -derive1E.
+    apply: norm_slope_bound.
+    * exact: c_in.
+    * exact: f_derivable.
+    * exact: (derivableN p_derivable).
     * move=> t t_in.
-      apply: max_at_c.
-      move: t_in.
-      rewrite !in_itv /=.
-      move=> /andP [t_ge0 t_le_c].
-      by rewrite t_ge0 (le_trans t_le_c c_le1).
-  have lt_slope := strict c c_in.
-  by rewrite ltNge slope in lt_slope.
+      have bound := largest t t_in.
+      rewrite [`|gap c|]ger0_norm // ler_norml in bound.
+      have triangle := dist t.
+      rewrite ler_norml in triangle.
+      rewrite /gap in bound.
+      rewrite !fctE.
+      by lra.
+  + apply: norm_slope_bound.
+    * exact: c_in.
+    * exact: f_derivable.
+    * exact: p_derivable.
+    * move=> t t_in.
+      have bound := largest t t_in.
+      rewrite [`|gap c|]ltr0_norm // ler_norml in bound.
+      have triangle := dist t.
+      rewrite ler_norml in triangle.
+      rewrite /gap in bound.
+      by lra.
+
+(* Divide by |g'(c)| to recover the endpoint ratio. *)
+exists c.
+- exact: c_in.
+- rewrite ler_pdivlMr.
+  + by rewrite normr_gt0 dg_neq0.
+  rewrite !derive1E f_val p_val normrM /k normf_div normr_id in slope.
+  exact: slope.
 Qed.
 
-(* Integrate the power bound by comparing with M t^(i+1)/(i+1)! + eps t. *)
-Local Lemma norm_power_step (u : R -> W) (M : R) (i : nat) :
-  u 0 = 0 ->
-  {in `[0, 1]%R, forall t : R, derivable u t 1} ->
-  {in `[0, 1]%R, forall t : R, `|u^`() t| <= M / i`!%:R * t^+i} ->
-  {in `[0, 1]%R, forall t : R, `|u t| <= M / i.+1`!%:R * t^+i.+1}.
-Proof.
-move=> u0 du du_bound y y_in.
-apply/ler_addgt0Pr.
-move=> eps eps_pos.
-pose p := (cst (M / i.+1`!%:R) * id^+i.+1 + cst eps * id)%R.
-have dp (t : R) : is_derive t 1 p (M / i`!%:R * t^+i + eps).
-- rewrite /p.
-  apply: DeriveDef.
-  + apply: derivableD.
-    * by apply: ex_derive.
-    * by apply: ex_derive.
-  rewrite deriveD.
-  + by apply: ex_derive.
-  + by apply: ex_derive.
-  rewrite !derive_val !fctE !scaler0 !addr0 scalerA !scaler1.
-  rewrite factS natrM.
-  by field.
-
-have bound : `|u y| <= p y.
-- apply: norm_derivative_comparison.
-  + exact: u0.
-  + by rewrite /p !fctE expr0n !mulr0 addr0.
-  + exact: du.
-  + move=> t _.
-    have [p_derivable p_val] := dp t.
-    exact: p_derivable.
-  + move=> t t_in.
-    have [p_derivable p_val] := dp t.
-    rewrite !derive1E p_val -derive1E.
-    apply: (le_lt_trans (du_bound t t_in)).
-    by rewrite ltrDl.
-  + exact: y_in.
-
-apply: (le_trans bound).
-rewrite /p !fctE lerD2l.
-apply: ler_piMr.
-- exact: (ltW eps_pos).
-- by rewrite (itvP y_in).
-Qed.
+End vector_comparison.
 
 Section interval_comparison.
+Context (R : realType) (W : normedModType R).
 Context (a : R) (taylor_interval : interval R).
 Hypothesis a_in : a \in taylor_interval.
 
-(* D = taylor_interval. a, x in D => [min(a,x), max(a,x)] subset D. *)
+(* The closed segment between a and x stays in the interval. *)
 Local Lemma taylor_segment_subset (x : R) : x \in taylor_interval ->
   {subset `[minr a x, maxr a x]%R <= taylor_interval}.
 Proof.
@@ -508,81 +550,75 @@ apply: interval.subset_itv.
   by case: ifP.
 Qed.
 
-(* Parametrize the segment by t in [0,1], including the cases x <= a. *)
-Local Lemma interval_line_in (x : R) : x \in taylor_interval ->
-  {in `[0, 1]%R, forall t : R, a + t *: (x - a) \in taylor_interval}.
+(* Compare u with P(z) = (z - a)^(k+1). The case k = 0 is the usual
+   mean value inequality, and k = i+1 lowers the Taylor degree by one. *)
+Local Lemma cauchy_MVT_power (u du : R -> W) (k : nat) (x : R) :
+  {in taylor_interval, forall z : R, is_derive z 1 u (du z)} ->
+  x \in taylor_interval -> x != a ->
+  exists xi : R, [/\ xi \in taylor_interval, xi != a &
+    `|u x - u a| / `|x - a|^+k.+1 <= `|du xi| / (k.+1%:R * `|xi - a|^+k)].
 Proof.
-move=> x_in t t_in.
-apply: (taylor_segment_subset x_in).
-move: t_in.
-rewrite !in_itv /=.
-move=> /andP [t_ge0 t_le1].
-change (minr a x <= a + t * (x - a) <= maxr a x).
-rewrite /minr /maxr.
-case: ifP => ax.
-- apply/andP.
-  split.
-  + by nra.
-  + by nra.
-- apply/andP.
-  split.
-  + by nra.
-  + by nra.
-Qed.
+move=> u_du x_in xa.
+have closed_subset := taylor_segment_subset x_in.
+have open_subset : {subset `]minr a x, maxr a x[%R <= taylor_interval}.
+- move=> z z_in.
+  apply: closed_subset.
+  exact: (subset_itv_oo_cc z_in).
+have z_neq_a (z : R) : z \in `]minr a x, maxr a x[%R -> z != a.
+- move=> z_in.
+  apply/eqP.
+  move=> za.
+  move: z_in.
+  by rewrite za in_itv /= gt_min lt_max !ltxx ?orbF ?orFb lt_asym.
 
-(* Transfer a derivative bound on the interval to a power bound on [0,1]. *)
-Local Lemma norm_power_bound (u : R -> W) (M : R) (i : nat) (x : R) :
-  {in taylor_interval, forall y : R, derivable u y 1} ->
-  {in taylor_interval, forall y : R, `|u^`() y| <= M / i`!%:R * `|y - a|^+i} ->
-  x \in taylor_interval ->
-  `|u x - u a| <= M / i.+1`!%:R * `|x - a|^+i.+1.
-Proof.
-move=> du du_bound x_in.
-pose h := x - a.
-pose g := line a h u.
-have segment_in := interval_line_in x_in.
-have dg : {in `[0, 1]%R, forall t : R, derivable g t 1}.
-- move=> t t_in.
-  apply/derivable_line.
-  apply: diff_derivable.
-  apply/derivable1_diffP.
-  apply: du.
-  exact: (segment_in t t_in).
+(* The derivative of P does not vanish on the open segment. *)
+pose P := (id - cst a)^+k.+1.
+pose dP (z : R) := k.+1%:R * (z - a)^+k.
+have P_derivable (z : R) : derivable P z 1.
+- by apply: ex_derive.
+have [xi xi_in ratio] :
+    exists2 xi : R, xi \in `]minr a x, maxr a x[%R &
+      `|u (maxr a x) - u (minr a x)| / `|P (maxr a x) - P (minr a x)| <=
+      `|du xi| / `|dP xi|.
+- apply: cauchy_MVT_norm.
+  + rewrite lt_max !gt_min !ltxx /= orbF.
+    exact: lt_total.
+  + apply: derivable_within_continuous.
+    move=> z z_in.
+    have [u_derivable u_val] := u_du z (closed_subset z z_in).
+    exact: u_derivable.
+  + apply: derivable_within_continuous.
+    move=> z _.
+    exact: P_derivable.
+  + move=> z z_in.
+    exact: (u_du z (open_subset z z_in)).
+  + move=> z _.
+    apply: DeriveDef.
+    * exact: P_derivable.
+    * rewrite /P /dP.
+      by rewrite derive_val !fctE subr0 scaler1.
+  + move=> z z_in.
+    rewrite /dP.
+    apply: mulf_neq0.
+    * by rewrite pnatr_eq0.
+    * apply: expf_neq0.
+      rewrite subr_eq0.
+      exact: (z_neq_a z z_in).
 
-(* |g'(t)| = |h| |u'(a + t h)|, so the coefficient gains |h|^(i+1). *)
-have bound : `|(g - cst (u a)) 1| <= M * `|h|^+i.+1 / i.+1`!%:R * 1^+i.+1.
-- apply: norm_power_step.
-  + by rewrite !fctE /g /line scale0r addr0 subrr.
-  + move=> t t_in.
-    apply: derivableB.
-    * exact: (dg t t_in).
-    * exact: derivable_cst.
-  + move=> t t_in.
-    have point_in := segment_in t t_in.
-    have du_at := du (a + t *: h) point_in.
-    rewrite derive1E deriveB.
-    * exact: (dg t t_in).
-    * exact: derivable_cst.
-    rewrite derive_cst subr0 -derive1E /g derive1_line.
-    rewrite deriveE.
-    * by apply/derivable1_diffP.
-    rewrite (deriv1E du_at) normrZ.
-    apply: le_trans.
-    * apply: ler_wpM2l.
-      -- exact: normr_ge0.
-      -- exact: (du_bound (a + t *: h) point_in).
-    rewrite [a + t *: h - a]addrAC subrr add0r normrZ.
-    rewrite [`|t|]ger0_norm.
-    * by rewrite (itvP t_in).
-    rewrite exprMn exprS.
-    by nra.
-  + by rewrite in_itv /= ler01 lexx.
-rewrite !fctE /g /line scale1r /h subrKC expr1n mulr1 in bound.
-by rewrite mulrAC in bound.
+(* Norms remove the orientation of the segment. *)
+exists xi.
+split.
+- exact: (open_subset xi xi_in).
+- exact: (z_neq_a xi xi_in).
+- rewrite /dP normrM normr_nat normrX in ratio.
+  rewrite /minr /maxr in ratio.
+  case: ifP ratio => ax.
+  + by rewrite /P !fctE subrr expr0n subr0 normrX.
+  + rewrite [`|u a - u x|]distrC [`|P a - P x|]distrC.
+    by rewrite /P !fctE subrr expr0n subr0 normrX.
 Qed.
 
 End interval_comparison.
-End vector_comparison.
 
 Section taylor_remainders.
 Context (R : realType) (W : normedModType R) (a : R) (n : nat).
@@ -635,26 +671,35 @@ elim: i d => [|i IH] d.
 - (* Inductive step i + 1 with d + (i + 1) = n *)
   rewrite addnS.
   move=> dn y y_in.
-  have step (z : R) : z \in taylor_interval ->
-      is_derive z 1 (remainder d i.+1) (remainder d.+1 i z).
-  + move=> z_in.
+  case: (eqVneq y a) => [-> | ya].
+  + by rewrite taylor_remainder_center subrr !normr0 expr0n mulr0.
+
+  (* Compare R_{d,i+1} with (z - a)^(i+2) at an intermediate point xi. *)
+  have step : {in taylor_interval, forall z : R,
+      is_derive z 1 (remainder d i.+1) (remainder d.+1 i z)}.
+  + move=> z z_in.
     apply: is_derive_taylor_remainderS.
     apply: df_itv.
     * by lia.
     * exact: z_in.
+  have [xi [xi_in xi_neq_a ratio]] := cauchy_MVT_power a_in i.+1 step y_in ya.
+  rewrite taylor_remainder_center subr0 in ratio.
 
-  (* The derivative of the remainder satisfies the induction hypothesis. *)
-  rewrite -[remainder d i.+1 y]subr0 -(taylor_remainder_center d i.+1).
-  apply: (norm_power_bound a_in).
-  + move=> z /step [derivable_rem derive_rem].
-    exact: derivable_rem.
-  + move=> z z_in.
-    have [derivable_rem derive_rem] := step z z_in.
-    rewrite derive1E derive_rem.
-    apply: IH.
-    * by rewrite addSn.
-    * exact: z_in.
-  + exact: y_in.
+  (* Clear the two positive denominators, then cancel i+2 against (i+2)!. *)
+  have y_power_pos : 0 < `|y - a|^+i.+2.
+  + by rewrite exprn_gt0 // normr_gt0 subr_eq0.
+  have xi_power_pos : 0 < i.+2%:R * `|xi - a|^+i.+1.
+  + apply: mulr_gt0.
+    * by rewrite ltr0n.
+    * by rewrite exprn_gt0 // normr_gt0 subr_eq0.
+  rewrite -ler_pdivrMr //.
+  apply: (le_trans ratio).
+  rewrite ler_pdivrMr //.
+  rewrite factS natrM [i.+2%:R * i.+1`!%:R]mulrC invfM.
+  rewrite !mulrA divfK ?pnatr_eq0 //.
+  apply: IH.
+  + by rewrite addSn.
+  + exact: xi_in.
 Qed.
 
 (* Specialize to (d, i) = (0, n): |f(x) - T_n[f](x)| <= (L / (n+1)!) |x - a|^{n+1} *)
@@ -686,15 +731,21 @@ apply: (taylor_expansion_bound a_in).
   apply: df.
   by lia.
 - move=> y y_in.
-  have variation : `|f^`(n) y - f^`(n) a| <= L / 1`!%:R * `|y - a|^+1.
-  + apply: (norm_power_bound a_in).
-    * apply: df.
-      exact: leqnn.
-    * move=> z z_in.
-      rewrite fact0 divr1 expr0 mulr1 -derive1nS.
-      exact: (bound z z_in).
-    * exact: y_in.
-  by rewrite factS fact0 muln1 divr1 expr1 in variation.
+  case: (eqVneq y a) => [-> | ya].
+  + by rewrite !subrr !normr0 mulr0.
+  have step : {in I, forall z : R,
+      is_derive z 1 (f^`(n)) (f^`(n.+1) z)}.
+  + move=> z z_in.
+    rewrite derive1nS derive1E.
+    apply: derivableP.
+    apply: df.
+    * exact: leqnn.
+    * exact: z_in.
+  have [xi [xi_in xi_neq_a ratio]] := cauchy_MVT_power a_in 0%N step y_in ya.
+  rewrite expr1 expr0 mulr1 divr1 in ratio.
+  rewrite -ler_pdivrMr.
+  + by rewrite normr_gt0 subr_eq0.
+  exact: (le_trans ratio (bound xi xi_in)).
 - exact: x_in.
 Qed.
 
