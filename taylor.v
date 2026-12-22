@@ -362,6 +362,10 @@ Qed.
 
 End local_taylor_helpers.
 
+(* ========== BEGIN REVIEW - Cauchy mean value inequality for R -> W ========== *)
+(* Revisit how maximizing |gap| and taking both one-sided limits gives
+   cauchy_MVT_norm, then how cauchy_MVT_power supplies xi for Taylor induction. *)
+
 Section vector_comparison.
 Context (R : realType) (W : normedModType R).
 
@@ -619,6 +623,8 @@ split.
 Qed.
 
 End interval_comparison.
+
+(* =========== END REVIEW - Cauchy mean value inequality for R -> W =========== *)
 
 Section taylor_remainders.
 Context (R : realType) (W : normedModType R) (a : R) (n : nat).
