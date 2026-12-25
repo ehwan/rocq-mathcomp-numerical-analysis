@@ -722,39 +722,6 @@ Qed.
 
 End taylor_bound.
 
-(* A uniform bound on the next derivative implies the order-n variation bound. *)
-Lemma taylor_expansion_bound_derivative (f : R -> W) (I : interval R) (L x : R) :
-  a \in I ->
-  (forall d : nat, (d <= n)%N ->
-    {in I, forall y : R, derivable (f^`(d)) y 1}) ->
-  {in I, forall y : R, `|f^`(n.+1) y| <= L} ->
-  x \in I ->
-  `|f x - taylor_sum f n a x| <= L / n.+1`!%:R * `|x - a|^+n.+1.
-Proof.
-move=> a_in df bound x_in.
-apply: (taylor_expansion_bound a_in).
-- move=> d dn.
-  apply: df.
-  by lia.
-- move=> y y_in.
-  case: (eqVneq y a) => [-> | ya].
-  + by rewrite !subrr !normr0 mulr0.
-  have step : {in I, forall z : R,
-      is_derive z 1 (f^`(n)) (f^`(n.+1) z)}.
-  + move=> z z_in.
-    rewrite derive1nS derive1E.
-    apply: derivableP.
-    apply: df.
-    * exact: leqnn.
-    * exact: z_in.
-  have [xi [xi_in xi_neq_a ratio]] := cauchy_MVT_power a_in 0%N step y_in ya.
-  rewrite expr1 expr0 mulr1 divr1 in ratio.
-  rewrite -ler_pdivrMr.
-  + by rewrite normr_gt0 subr_eq0.
-  exact: (le_trans ratio (bound xi xi_in)).
-- exact: x_in.
-Qed.
-
 Section local_taylor.
 Context (f : R -> W).
 Hypothesis df_near : forall d : nat, (d < n)%N ->

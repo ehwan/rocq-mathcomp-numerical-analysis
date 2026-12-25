@@ -45,16 +45,6 @@ Hypothesis df_itv : forall d, (d < n)%N ->
 Hypothesis df_n_bound : {in I, forall y, `|f^`(n) y - f^`(n) a| <= L * `|y - a|}.
 ```
 
-`taylor_expansion_bound_derivative`
-
-```coq
-Hypothesis df_itv : forall d, (d <= n)%N ->
-  {in I, forall y, derivable (f^`(d)) y 1}.
-Hypothesis df_bound : {in I, forall y, `|f^`(n.+1) y| <= L}.
-```
-
-[Taylor series](taylor_analytic.v) · `taylor_theorem2`
-
 ### Local · $x\to a$
 
 ```coq

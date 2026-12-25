@@ -27,7 +27,7 @@ This document defines the coding and proof style for this repository. Follow Mat
   ```
 
 - **`Section` and `Context` scope**:
-  - In nested sections, put shared parameters in the outer `Context`. Declare parameters that must vary between applications in each subsection. Use named `Hypothesis` declarations for assumptions shared by lemmas in a subsection (see Example B).
+  - In nested sections, put shared parameters in the outer `Context`. Declare parameters that must vary between applications in each subsection. Use named `Hypothesis` declarations for assumptions shared by lemmas in a subsection (see Section 6).
   - Keep single-theorem hypotheses directly in the `Lemma`/`Theorem` statement so the declaration is self-contained.
 - **Derivatives**: Use `'D_h f` for a directional derivative and `'d f a h` for the Fréchet differential at `a` applied to `h`.
 - **Abbreviations (`Local Abbreviation` / `pose` over `Local Notation`)**:
@@ -58,7 +58,7 @@ This document defines the coding and proof style for this repository. Follow Mat
 
 ### Declarations and Type Annotations
 - Always annotate parameter types in `Definition`, `Lemma`, and `Theorem` declarations, grouping parameters of the same type such as `(x y : R)`.
-- Inside proofs, parameter types on `have` (e.g., `have remainder_range n : ...`) may be omitted when obvious from the statement.
+- Inside proofs, parameter types on `have` (e.g., `have path_in t : ...`) may be omitted when obvious from the statement.
 
 ### One Conceptual Unit per Line & Tactic Vocabulary
 - Write **one conceptual unit per line**:
@@ -70,11 +70,11 @@ This document defines the coding and proof style for this repository. Follow Mat
 ### Writing `have`
 - **Default**: State the proposition type explicitly and end with a period (`.`), then prove it on the next line. Do not mix statement and proof on one line (`have h : P by ...`).
 - **Exception (`have :=`)**: When instantiating an existing hypothesis or lemma whose meaning is immediately clear from its name and arguments, `have :=` is allowed to avoid repeating a verbose type.
-  - Example: `have [C C_bound] := F_analytic (minr a x) (maxr a x).`
+  - Example: `have peano := taylor_theorem ltr01.`
 
 ### Lemma Application and Arguments
 - When a goal closes directly with no premises or with **1–2 short hypotheses already in context**, `exact: lemma.` or `exact: (lemma h1 h2).` is allowed.
-  - Examples: `exact: (cvgN X_cvgr).`, `exact: (filterI nearP nearQ).`
+  - Examples: `exact: (nbhs_singleton eq_near).`, `exact: (filterI nearP nearQ).`
 - When a lemma takes **3 or more premises** or requires nontrivial subproofs, apply it without arguments (`apply: lemma.`) and prove each subgoal with bullets.
 - **Disallowed forms**:
   - Placeholder `_` in lemma applications (e.g., `ler_normD _ _`, `taylor_expansion_lagrange a_in _ x_in`)
@@ -115,8 +115,8 @@ This document defines the coding and proof style for this repository. Follow Mat
 |---|---|---|
 | One unit per line | `rewrite invr_gt0.` then `move=> C_pos.` | `rewrite invr_gt0 => C_pos.`, `t1; t2` |
 | `have` | `have a_in : a \in I.` then `- by ...` | `have a_in : a \in I by ...` |
-| `have :=` | `have [C C_bound] := F_analytic ...` (self-evident) | Omitting types of nontrivial intermediate claims |
-| Short application | `exact: (cvgN X_cvgr).` (1–2 args) | Cramming 3+ args into one-line `exact:` |
+| `have :=` | `have peano := taylor_theorem ltr01.` (self-evident) | Omitting types of nontrivial intermediate claims |
+| Short application | `exact: (nbhs_singleton eq_near).` (1–2 args) | Cramming 3+ args into one-line `exact:` |
 | Placeholders | `apply: le_trans.` then `- exact: ler_normD.` | `apply: (le_trans (ler_normD _ _)).` |
 | Named params | `apply: (le_trans rem_bound).` or `apply: le_trans.` | `apply: (le_trans (y := ...)).` |
 | Arithmetic | Extract key facts with `have`, then `by lra.` / `by nra.` | Manual `ler_wpM2l`/`ltW` monotonicity boilerplate |
@@ -127,85 +127,9 @@ This document defines the coding and proof style for this repository. Follow Mat
 
 ---
 
-## 6. Canonical Examples
+## 6. Canonical Example
 
-### Example A — Medium Theorem (modeled on [taylor_analytic.v](./taylor_analytic.v))
-
-```coq
-Section analytic.
-Context (R : realType) (f : R -> R).
-
-(* If f has analytic derivative bounds on every closed interval,
-   its Taylor series at a converges to f(x) within a positive radius. *)
-Theorem taylor_theorem2 (a x : R) :
-  (forall (k : nat) (y : R), derivable (derive1n k f) y 1) ->
-  (forall (u v : R), analytic_derivative_bound f u v) ->
-  exists Radius : R,
-    Radius > 0 -> `|x - a| < Radius ->
-    (fun n => f x - taylor_sum f n a x) @\oo --> 0.
-Proof.
-move=> F_derivable F_analytic.
-have [C C_bound] := F_analytic (minr a x) (maxr a x).
-exists C^-1.
-rewrite invr_gt0.
-move=> C_pos.
-rewrite -div1r.
-rewrite ltr_pdivlMr // mulrC.
-move=> xa_lt1.
-
-(* Upper bound sequence X_n = C (C |x - a|)^{n+1} --> 0 *)
-pose X_n (n : nat) := C * (C * `|x - a|)^+n.+1.
-have X_cvgr : X_n @\oo --> 0.
-- apply: cvgM0.
-  + exact: cvg_cst.
-  + rewrite cvg_shiftS.
-    apply: cvg_expr.
-    rewrite ger0_norm.
-    * have norm_ge0 : 0 <= `|x - a|.
-      -- exact: normr_ge0.
-      by nra.
-    exact: xa_lt1.
-
-(* Pointwise squeeze bound: -X_n <= f(x) - T_n(x) <= X_n *)
-pose I := `[minr a x, maxr a x]%R.
-have a_in : a \in I.
-- by rewrite /I in_itv /= ge_min le_max lexx.
-have x_in : x \in I.
-- by rewrite /I in_itv /= ge_min le_max lexx !orbT.
-have remainder_range (n : nat) :
-    - X_n n <= f x - taylor_sum f n a x <= X_n n.
-- have [xi xi_in expansion] :
-      exists2 xi : R, xi \in I &
-        f x = taylor_sum f n a x + f^`(n.+1) xi / n.+1`!%:R * (x - a)^+n.+1.
-  + apply: taylor_expansion_lagrange.
-    * exact: a_in.
-    * move=> k _ y _.
-      exact: F_derivable.
-    * exact: x_in.
-  rewrite -ler_norml.
-  rewrite expansion addrAC subrr add0r.
-  rewrite normrM normf_div normrX normr_nat.
-  rewrite /X_n exprMn mulrA -exprS.
-  apply: ler_wpM2r.
-  + apply: exprn_ge0.
-    exact: normr_ge0.
-  rewrite ler_pdivrMr ?ltr0n ?fact_gt0 //.
-  apply: C_bound.
-  by rewrite inE.
-
-(* Squeeze theorem *)
-apply: squeeze_cvgr.
-- apply: nearW.
-  exact: remainder_range.
-- rewrite -oppr0.
-  exact: (cvgN X_cvgr).
-- exact: X_cvgr.
-Qed.
-
-End analytic.
-```
-
-### Example B — Shared Context and `le_trans` (excerpt from [taylor.v](./taylor.v) `local_taylor`)
+Shared context and `le_trans` (excerpt from [taylor.v](./taylor.v) `local_taylor`)
 
 ```coq
 Section taylor_remainders.
