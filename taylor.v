@@ -897,34 +897,24 @@ Lemma taylor_linear_bound_v (f : V -> W) (D : set V) (L : R) (a b : V) :
 Proof.
 move=> D_convex a_in b_in df_D df_bound.
 pose h := b - a.
-pose path (t : R) := a + t *: h.
-pose g := f \o path.
+pose g := line a h f.
 
 (* The segment from a to b lies in D. *)
-have path_in : {in `[0, 1]%R, forall t : R, D (path t)}.
+have path_in : {in `[0, 1]%R, forall t : R, D (a + t *: h)}.
 - move=> t.
   rewrite in_itv /=.
   move=> /andP [t_ge0 t_le1].
-  rewrite (_ : path t = t *: b + (1 - t) *: a).
-  + by rewrite /path /h scalerBr scalerBl scale1r addrCA.
+  rewrite (_ : a + t *: h = t *: b + (1 - t) *: a).
+  + by rewrite /h scalerBr scalerBl scale1r addrCA.
   have inside := D_convex b a (Itv01 t_ge0 t_le1) (mem_set b_in) (mem_set a_in).
   exact: (set_mem inside).
 
-(* Chain rule: g'(t) = df(path t)[h]. *)
-have dg : {in `[0, 1]%R, forall t : R, is_derive t 1 g ('d f (path t) h)}.
+(* Differentiate the restriction of f to the segment. *)
+have dg : {in `[0, 1]%R, forall t : R, is_derive t 1 g ('d f (a + t *: h) h)}.
 - move=> t t_in.
-  have [dp value] : is_derive t 1 path h.
-  + change (is_derive t 1 (cst a + (fun u : R => id u *: cst h u))%R h).
-    apply: is_derive_eq.
-    by rewrite scale1r scaler0 addr0 add0r.
-  move/derivable1_diffP: dp => dp_diff.
-  have df := df_D (path t) (path_in t t_in).
-  have dg_diff := differentiable_comp dp_diff df.
-  apply: DeriveDef.
-  + by apply/derivable1_diffP.
-  rewrite deriveE // (diff_comp dp_diff df) /comp.
-  rewrite deriveE // in value.
-  by rewrite value.
+  apply: is_derive_line.
+  apply: df_D.
+  exact: (path_in t t_in).
 
 (* Apply the operator norm bound in the direction h = b - a. *)
 have df_step (y : V) : D y ->
@@ -943,7 +933,7 @@ have df_step (y : V) : D y ->
 (* Apply the degree-one interval bound with coefficient L ||h||^2. *)
 have zero_in : (0 : R) \in `[0, 1]%R.
 - by rewrite in_itv /= lexx ler01.
-have dg_eq (t : R) : t \in `[0, 1]%R -> g^`(1) t = 'd f (path t) h.
+have dg_eq (t : R) : t \in `[0, 1]%R -> g^`(1) t = 'd f (a + t *: h) h.
 - move=> /dg [dt value].
   by rewrite derive1n1 derive1E.
 have bound : `|g 1 - taylor_sum g 1 0 1| <=
@@ -952,17 +942,16 @@ have bound : `|g 1 - taylor_sum g 1 0 1| <=
   + case=> // _ t /dg [dt value].
     exact: dt.
   + move=> t t_in.
-    rewrite (dg_eq t t_in) (dg_eq 0 zero_in) /path scale0r addr0 subr0.
-    have step := df_step (path t) (path_in t t_in).
-    rewrite /path addrAC subrr add0r normrZ in step.
+    rewrite (dg_eq t t_in) (dg_eq 0 zero_in) scale0r addr0 subr0.
+    have step := df_step (a + t *: h) (path_in t t_in).
+    rewrite addrAC subrr add0r normrZ in step.
     by rewrite -mulrA -mulrA -expr2 [`|t| * _]mulrC mulrA in step.
   + by rewrite in_itv /= ler01 lexx.
 
 (* Evaluate g and its linear approximation at the endpoints. *)
-have linear := taylor_linear g 0 1.
-rewrite add0r scale1r (dg_eq 0 zero_in) in linear.
-rewrite linear in bound.
-rewrite /g /comp /path scale0r addr0 scale1r /h subrKC in bound.
+have df_a := df_D a a_in.
+rewrite /g taylor_linear_line // in bound.
+rewrite /line scale1r /h subrKC in bound.
 by rewrite subr0 normr1 expr1n mulr1 (_ : 2`! = 2%N) // mulrAC in bound.
 Qed.
 

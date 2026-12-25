@@ -1,7 +1,8 @@
-(* Taylor polynomials for R -> W:
+(* Taylor polynomials:
    1. Terms, sums and evaluation at the center
    2. Linear and quadratic expansions
-   3. Derivatives of terms and sums *)
+   3. Derivatives of terms and sums
+   4. First-order expansion along a line for V -> W *)
 
 From mathcomp Require Import boot order ssralg ssrnum interval_inference.
 From mathcomp Require Import boolp classical_sets functions reals.
@@ -149,3 +150,50 @@ by rewrite derive_taylor_termS.
 Qed.
 
 End taylor_polynomial.
+
+(* Map f : V -> W to g : R -> W with g(t) = f(a + t *: h). *)
+Definition line (R : realType) (V W : normedModType R)
+    (a h : V) (f : V -> W) : R -> W :=
+  fun t : R => f (a + t *: h).
+
+Section line_lemmas.
+Context (R : realType) (V W : normedModType R).
+
+(* Chain rule: g'(t) = df(a + t *: h)[h]. *)
+Lemma is_derive_line (a h : V) (f : V -> W) (t : R) :
+  differentiable f (a + t *: h) ->
+  is_derive t 1 (line a h f) ('d f (a + t *: h) h).
+Proof.
+move=> df.
+pose path (u : R) := a + u *: h.
+have [dp value] : is_derive t 1 path h.
+- change (is_derive t 1 (cst a + (fun u : R => id u *: cst h u))%R h).
+  apply: is_derive_eq.
+  by rewrite scale1r scaler0 addr0 add0r.
+
+move/derivable1_diffP: dp => dp_diff.
+change (differentiable f (path t)) in df.
+have dg_diff := differentiable_comp dp_diff df.
+change (is_derive t 1 (f \o path) ('d f (path t) h)).
+apply: DeriveDef.
+- by apply/derivable1_diffP.
+rewrite deriveE // (diff_comp dp_diff df) /comp.
+rewrite deriveE // in value.
+by rewrite value.
+Qed.
+
+(* Evaluate the linear Taylor polynomial of g at t = 1. *)
+Lemma taylor_linear_line (a h : V) (f : V -> W) :
+  differentiable f a ->
+  taylor_sum (line a h f) 1 0 1 = f a + 'd f a h.
+Proof.
+move=> df.
+have [dg value] : is_derive (0 : R) 1 (line a h f) ('d f (a + 0 *: h) h).
+- apply: is_derive_line.
+  by rewrite scale0r addr0.
+have linear := taylor_linear (line a h f) 0 1.
+rewrite add0r scale1r derive1n1 derive1E value in linear.
+by rewrite linear /line scale0r addr0.
+Qed.
+
+End line_lemmas.
