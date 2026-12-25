@@ -45,14 +45,14 @@ Let $V$ and $W$ be `normedModType R` spaces. Assume $D\subseteq V$ is convex, $a
 
 ```math
 \begin{aligned}
-&\forall\,y\in D,\ \forall\,v\in V,\quad
-\lVert Df(y)[v]-Df(a)[v]\rVert \le L\lVert y-a\rVert\lVert v\rVert\\
+&\forall\,y\in D,\quad
+\lVert Df(y)-Df(a)\rVert_{\mathrm{op}} \le L\lVert y-a\rVert\\
 \Longrightarrow\quad
 &\lVert f(b)-f(a)-Df(a)[b-a]\rVert \le \frac{L}{2}\lVert b-a\rVert^2.
 \end{aligned}
 ```
 
-The proof applies `taylor_expansion_bound` at degree one to $g(t)=f(a+t(b-a))$ on $[0,1]$. The chain rule gives $g'(t)=Df(a+t(b-a))[b-a]$.
+The [operator norm](operator_norm.v) is $\lVert A\rVert_{\mathrm{op}}=\sup_{\lVert v\rVert\le 1}\lVert Av\rVert$. The proof uses `op_norm_apply` in the direction $b-a$ and applies `taylor_expansion_bound` at degree one to $g(t)=f(a+t(b-a))$ on $[0,1]$. The chain rule gives $g'(t)=Df(a+t(b-a))[b-a]$.
 
 `taylor_theorem` · [Taylor's theorem in one real variable](https://en.wikipedia.org/wiki/Taylor%27s_theorem#Statement_of_the_theorem)
 

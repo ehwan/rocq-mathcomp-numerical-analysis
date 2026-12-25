@@ -11,7 +11,7 @@ From mathcomp Require Import boolp classical_sets functions reals.
 From mathcomp Require Import topology tvs normedtype derive realfun convex.
 From mathcomp Require Import arithmetic_tactic zify.
 
-Require Import taylor_poly.
+Require Import operator_norm taylor_poly.
 
 Set Implicit Arguments.
 Unset Strict Implicit.
@@ -925,8 +925,7 @@ Context (R : realType) (V W : normedModType R).
 Lemma taylor_linear_bound_v (f : V -> W) (D : set V) (L : R) (a b : V) :
   convex_set D -> D a -> D b ->
   (forall y : V, D y -> differentiable f y) ->
-  (forall y : V, D y -> forall v : V,
-    `|'d f y v - 'd f a v| <= L * `|y - a| * `|v|) ->
+  (forall y : V, D y -> op_norm ('d f y - 'd f a) <= L * `|y - a|) ->
   `|f b - (f a + 'd f a (b - a))| <= L / 2 * `|b - a| ^+ 2.
 Proof.
 move=> D_convex a_in b_in df_D df_bound.
@@ -960,6 +959,20 @@ have dg : {in `[0, 1]%R, forall t : R, is_derive t 1 g ('d f (path t) h)}.
   rewrite deriveE // in value.
   by rewrite value.
 
+(* Apply the operator norm bound in the direction h = b - a. *)
+have df_step (y : V) : D y ->
+    `|'d f y h - 'd f a h| <= L * `|y - a| * `|h|.
+- move=> y_in.
+  have cont : continuous ('d f y - 'd f a).
+  + move=> v.
+    apply: cvgB.
+    * exact: (diff_continuous (df_D y y_in)).
+    * exact: (diff_continuous (df_D a a_in)).
+  apply: (le_trans (op_norm_apply h cont)).
+  apply: ler_wpM2r.
+  + exact: normr_ge0.
+  + exact: (df_bound y y_in).
+
 (* Apply the degree-one interval bound with coefficient L ||h||^2. *)
 have zero_in : (0 : R) \in `[0, 1]%R.
 - by rewrite in_itv /= lexx ler01.
@@ -973,7 +986,7 @@ have bound : `|g 1 - taylor_sum g 1 0 1| <=
     exact: dt.
   + move=> t t_in.
     rewrite (dg_eq t t_in) (dg_eq 0 zero_in) /path scale0r addr0 subr0.
-    have step := df_bound (path t) (path_in t t_in) h.
+    have step := df_step (path t) (path_in t t_in).
     rewrite /path addrAC subrr add0r normrZ in step.
     by rewrite -mulrA -mulrA -expr2 [`|t| * _]mulrC mulrA in step.
   + by rewrite in_itv /= ler01 lexx.
