@@ -1,91 +1,92 @@
 # rocq-mathcomp-numerical-analysis
 
-This project formalizes results in numerical analysis using Rocq and MathComp Analysis.
+Rocq · MathComp Analysis · [CeCILL-C](LICENSE)
 
-## Taylor polynomials · [taylor_poly.v](taylor_poly.v)
+## [Taylor polynomials](taylor_poly.v)
 
-Let $R$ be a `realType` and $W$ a `normedModType R`. Fix $f : R \to W$ and an expansion center $a \in R$. Write $f^{(i)}$ for the $i$th derivative, with $f^{(0)}=f$. The center stays fixed when differentiating with respect to $x$.
+```coq
+Context (R : realType) (W : normedModType R) (f : R -> W) (a : R) (n : nat).
+```
 
-| Definition | Notation | Formula |
-| --- | --- | --- |
-| `taylor_term (R : realType) (W : normedModType R) (f : R -> W) (i : nat) (a : R)` | $`t_i[f]`$ | $`x \mapsto \dfrac{(x-a)^i}{i!}\,f^{(i)}(a)`$ |
-| `taylor_sum (R : realType) (W : normedModType R) (f : R -> W) (n : nat) (a : R)` | $`T_n[f]`$ | $`x \mapsto \displaystyle\sum_{i=0}^{n}t_i[f](x)`$ |
-
-| Lemma | Statement |
+| Rocq | Formula |
 | --- | --- |
-| `taylor_term_derivable`, `taylor_sum_derivable` | Both $`t_n[f]`$ and $`T_n[f]`$ are differentiable at every $`x`$. |
+| `taylor_term` | $`t_i[f](x)=\frac{(x-a)^i}{i!}f^{(i)}(a),\quad f^{(0)}=f`$ |
+| `taylor_sum` | $`T_n[f](x)=\sum_{i=0}^n t_i[f](x)`$ |
 | `taylor_term0`, `taylor_sum0` | $`t_0[f](x)=T_0[f](x)=f(a)`$ |
-| `taylor_term_centerS`, `taylor_sum_center` | At the center, $`t_{n+1}[f](a)=0`$ and $`T_n[f](a)=f(a)`$. |
-| `taylor_sumS` | $`T_{n+1}[f](x)=T_n[f](x)+t_{n+1}[f](x)`$ |
-| `taylor_linear` | $`T_1[f](a+\delta)=f(a)+\delta\,f'(a)`$ |
-| `taylor_quadratic` | $`T_2[f](a+\delta)=f(a)+\delta\,f'(a)+\dfrac{\delta^2}{2}\,f''(a)`$ |
-| `derive_taylor_term0`, `derive_taylor_sum0` | $`\dfrac{d}{dx}t_0[f](x)=\dfrac{d}{dx}T_0[f](x)=0`$ |
-| `derive_taylor_termS` | $`\dfrac{d}{dx}t_{n+1}[f](x)=t_n[f'](x)`$ |
-| `derive_taylor_sumS` | $`\dfrac{d}{dx}T_{n+1}[f](x)=T_n[f'](x)`$ |
+| `taylor_term_centerS`, `taylor_sum_center` | $`t_{n+1}[f](a)=0,\quad T_n[f](a)=f(a)`$ |
+| `taylor_sumS` | $`T_{n+1}[f]=T_n[f]+t_{n+1}[f]`$ |
+| `taylor_linear` | $`T_1[f](a+h)=f(a)+hf'(a)`$ |
+| `taylor_quadratic` | $`T_2[f](a+h)=T_1[f](a+h)+\frac{h^2}{2}f''(a)`$ |
+| `taylor_term_derivable` | `derivable (taylor_term f n a) x 1` |
+| `taylor_sum_derivable` | `derivable (taylor_sum f n a) x 1` |
+| `derive_taylor_term0`, `derive_taylor_sum0` | $`(t_0[f])'=(T_0[f])'=0`$ |
+| `derive_taylor_termS` | $`(t_{n+1}[f])'=t_n[f']`$ |
+| `derive_taylor_sumS` | $`(T_{n+1}[f])'=T_n[f']`$ |
 
-## Taylor remainder bounds · [taylor.v](taylor.v)
+## [Remainder bounds](taylor.v) · $R\to W$
+
+$E_n(x)=f(x)-T_n[f](x)$
+
+### Interval
+
+```math
+\lVert E_n(x)\rVert\le\frac{L}{(n+1)!}\lvert x-a\rvert^{n+1}
+```
+
+```coq
+Context (I : interval R) (L x : R) (a_in : a \in I) (x_in : x \in I).
+```
 
 `taylor_expansion_bound`
 
-```math
-\begin{aligned}
-&a, x \in I \quad (I \text{ an interval}), \\
-&\forall\,d < n,\ \forall\,y \in I,\quad f^{(d)} \text{ is differentiable at } y, \\
-&\forall\,y \in I,\quad \bigl\lVert f^{(n)}(y) - f^{(n)}(a)\bigr\rVert \le L\lvert y - a\rvert \\
-\Longrightarrow\quad
-&\bigl\lVert f(x) - T_n[f](x)\bigr\rVert \le \frac{L}{(n+1)!}\lvert x - a\rvert^{n+1}.
-\end{aligned}
+```coq
+Hypothesis df_itv : forall d, (d < n)%N ->
+  {in I, forall y, derivable (f^`(d)) y 1}.
+Hypothesis df_n_bound : {in I, forall y, `|f^`(n) y - f^`(n) a| <= L * `|y - a|}.
 ```
 
-`taylor_expansion_bound_derivative` gives the same bound when $f^{(d)}$ is differentiable on $I$ for every $d \le n$ and $\lVert f^{(n+1)}(y)\rVert \le L$ on $I$. The [Taylor series convergence proof](taylor_analytic.v) uses this form.
+### Local · $x\to a$
 
-For $f : V \to W$ with $V$ another `normedModType R`, `taylor_segment_bound` applies `taylor_expansion_bound` to $g(t)=f(a+t h)$ on $[0,1]$. The identity `taylor_sum_line` identifies $T_n[g](1)$ with the directional polynomial
-
-```math
-T_n[f](a+h) = \sum_{i=0}^n \frac{1}{i!} D_h^i f(a).
+```coq
+Hypothesis df_near : forall d, (d < n)%N ->
+  \forall x \near a, derivable (f^`(d)) x 1.
+Hypothesis df_n : derivable (f^`(n)) a 1.
 ```
 
-`taylor_expansion_bound_v` uses convexity to keep the segment inside the domain.
+| Lemma | Remainder |
+| --- | --- |
+| `taylor_theorem` | $`E_{n+1}(x)=o(\lvert x-a\rvert^{n+1})`$ |
+| `taylor_expansion_big_O` | $`E_n(x)=O(\lvert x-a\rvert^{n+1})`$ |
 
-`taylor_theorem` · [Taylor's theorem in one real variable](https://en.wikipedia.org/wiki/Taylor%27s_theorem#Statement_of_the_theorem)
+### [Lagrange remainder](taylor_lagrange.v) · $R\to R$
 
-```math
-\begin{aligned}
-&f^{(n)} \text{ is differentiable at } a, \\
-&\forall\,d < n,\ \forall\,x \text{ near } a,\quad f^{(d)} \text{ is differentiable at } x \\
-\Longrightarrow\quad
-&\forall\,\varepsilon > 0,\ \forall\,x \text{ near } a,\quad \bigl\lVert f(x) - T_{n+1}[f](x)\bigr\rVert \le \varepsilon\lvert x - a\rvert^{n+1} \\
-\Longleftrightarrow\quad
-&f(x) - T_{n+1}[f](x) = o\!\left((x - a)^{n+1}\right) \qquad (x \to a).
-\end{aligned}
+`taylor_expansion_lagrange`
+
+```coq
+Context (f : R -> R) (a x : R) (n : nat) (I : interval R).
+Context (a_in : a \in I) (x_in : x \in I).
+Hypothesis F_derivable : forall d, (d <= n)%N ->
+  {in I, forall y, derivable (f^`(d)) y 1}.
 ```
 
-`taylor_expansion_big_O`
-
 ```math
-\begin{aligned}
-&f^{(n)} \text{ is differentiable at } a, \\
-&\forall\,d < n,\ \forall\,x \text{ near } a,\quad f^{(d)} \text{ is differentiable at } x \\
-\Longrightarrow\quad
-&\exists\,C > 0,\ \forall\,x \text{ near } a,\quad \bigl\lVert f(x) - T_n[f](x)\bigr\rVert \le C\lvert x - a\rvert^{n+1} \\
-\Longleftrightarrow\quad
-&f(x) - T_n[f](x) = O\!\left((x - a)^{n+1}\right) \qquad (x \to a).
-\end{aligned}
+\exists\,\xi\in I,\qquad E_n(x)=\frac{f^{(n+1)}(\xi)}{(n+1)!}(x-a)^{n+1}
 ```
 
-## Lagrange remainder · [taylor_lagrange.v](taylor_lagrange.v)
+## [First-order bound](taylor.v) · $V\to W$
 
-The Lagrange equality `taylor_expansion_lagrange` assumes $f : R \to R$.
+$\lVert A\rVert_{\mathrm{op}}=\sup_{\lVert v\rVert\le1}\lVert Av\rVert$ ([operator norm](operator_norm.v))
 
-```math
-\begin{aligned}
-&a, x \in I \quad (I \text{ an interval}), \\
-&\forall\,d \le n,\ \forall\,y \in I,\quad f^{(d)} \text{ is differentiable at } y \\
-\Longrightarrow\quad
-&\exists\,\xi \in I,\quad f(x) = T_n[f](x) + \frac{f^{(n+1)}(\xi)}{(n+1)!}(x - a)^{n+1}.
-\end{aligned}
+`taylor_linear_bound_v`
+
+```coq
+Context (R : realType) (V W : normedModType R).
+Context (f : V -> W) (D : set V) (L : R) (a b : V).
+Context (D_convex : convex_set D) (a_in : D a) (b_in : D b).
+Hypothesis df_D : forall y, D y -> differentiable f y.
+Hypothesis df_bound : forall y, D y -> op_norm ('d f y - 'd f a) <= L * `|y - a|.
 ```
 
-## License
-
-This project uses [CeCILL-C](LICENSE), the same license as [MathComp Analysis](https://github.com/math-comp/analysis/blob/master/LICENCE).
+```math
+\lVert f(b)-f(a)-Df(a)[b-a]\rVert\le\frac{L}{2}\lVert b-a\rVert^2
+```
