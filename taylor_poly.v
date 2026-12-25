@@ -1,6 +1,7 @@
-(* Taylor polynomials and derivatives:
-   1. taylor_polynomial   -- R -> W Taylor terms, sums, and derivatives
-   2. line_lemmas         -- line restrictions, derivatives, and Taylor sums *)
+(* Taylor polynomials for R -> W:
+   1. Terms, sums and evaluation at the center
+   2. Linear and quadratic expansions
+   3. Derivatives of terms and sums *)
 
 From mathcomp Require Import boot order ssralg ssrnum interval_inference.
 From mathcomp Require Import boolp classical_sets functions reals.
@@ -148,86 +149,3 @@ by rewrite derive_taylor_termS.
 Qed.
 
 End taylor_polynomial.
-
-(* Directional derivative iteration:
-     D_v^{(0)} f = f,  D_v^{(d+1)} f = D_v (D_v^{(d)} f). *)
-Definition derive_n (R : realType) (V W : normedModType R)
-    (d : nat) (v : V) (f : V -> W) : V -> W :=
-  iter d (fun F : V -> W => 'D_v F) f.
-
-Notation "''D_' h ^ ( d ) f" := (derive_n d h f)
-  (at level 10, h, f at next level, d at level 200,
-   format "''D_' h ^ ( d )  f").
-
-(* t_{i,a}[f](x) = (1 / i!) *: D_{x-a}^{(i)} f(a). *)
-Definition taylor_term_v (R : realType) (V W : normedModType R)
-    (f : V -> W) (i : nat) (a : V) : V -> W :=
-  fun x : V => i`!%:R^-1 *: 'D_(x - a)^(i) f a.
-
-(* T_{n,a}[f](x) = sum_{0 <= i <= n} t_{i,a}[f](x). *)
-Definition taylor_sum_v (R : realType) (V W : normedModType R)
-    (f : V -> W) (n : nat) (a : V) : V -> W :=
-  \sum_(i < n.+1) taylor_term_v f i a.
-
-(* For fixed a and h, line a h maps (V -> W) to (R -> W). *)
-Definition line (R : realType) (V W : normedModType R)
-    (a h : V) (f : V -> W) : R -> W :=
-  fun t : R => f (a + t *: h).
-
-Section line_lemmas.
-Context (R : realType) (V W : normedModType R).
-
-(* The line and directional difference quotients agree at y = a + t *: h. *)
-Local Lemma diff_quotient_line (a h : V) (f : V -> W) (t : R) :
-  (fun s : R => s^-1 *: ((line a h f \o shift t) (s *: 1) - line a h f t)) =
-  (fun s : R => s^-1 *: ((f \o shift (a + t *: h)) (s *: h) - line a h f t)).
-Proof.
-apply: eq_fun.
-move=> s.
-congr (s^-1 *: (_ - _)).
-rewrite /comp /shift /line.
-rewrite scaler1 scalerDl addrA.
-by rewrite [a + s *: h]addrC -addrA.
-Qed.
-
-(* Differentiability along the line is equivalent to directional differentiability. *)
-Lemma derivable_line (a h : V) (f : V -> W) (t : R) :
-  derivable (line a h f) t 1 <-> derivable f (a + t *: h) h.
-Proof.
-rewrite /derivable.
-by rewrite diff_quotient_line.
-Qed.
-
-(* The derivative along the line is the derivative in direction h. *)
-Lemma derive1_line (a h : V) (f : V -> W) (t : R) :
-  (line a h f)^`() t = 'D_h f (a + t *: h).
-Proof.
-rewrite derive1E /derive.
-by rewrite diff_quotient_line.
-Qed.
-
-(* Differentiate along the same line d times, replacing f at each step. *)
-Lemma derive1n_line (a h : V) (f : V -> W) (d : nat) :
-  (line a h f)^`(d) = line a h ('D_h^(d) f).
-Proof.
-elim: d => [|d IH].
-- by rewrite derive1n0 /derive_n.
-- rewrite derive1nS IH.
-  apply: funext.
-  move=> t.
-  exact: derive1_line.
-Qed.
-
-(* At t = 1 the line ends at a + h and each power of t is one. *)
-Lemma taylor_sum_line (f : V -> W) (a h : V) (n : nat) :
-  taylor_sum (line a h f) n 0 1 = taylor_sum_v f n a (a + h).
-Proof.
-rewrite /taylor_sum /taylor_sum_v !fct_sumE.
-apply: eq_bigr.
-move=> i _.
-rewrite /taylor_term /taylor_term_v !fctE subr0 expr1n mulr1.
-rewrite derive1n_line /line scale0r addr0.
-by rewrite [a + h - a]addrAC subrr add0r.
-Qed.
-
-End line_lemmas.

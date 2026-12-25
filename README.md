@@ -39,13 +39,20 @@ Let $R$ be a `realType` and $W$ a `normedModType R`. Fix $f : R \to W$ and an ex
 
 `taylor_expansion_bound_derivative` gives the same bound when $f^{(d)}$ is differentiable on $I$ for every $d \le n$ and $\lVert f^{(n+1)}(y)\rVert \le L$ on $I$. The [Taylor series convergence proof](taylor_analytic.v) uses this form.
 
-For $f : V \to W$ with $V$ another `normedModType R`, `taylor_segment_bound` applies `taylor_expansion_bound` to $g(t)=f(a+t h)$ on $[0,1]$. The identity `taylor_sum_line` identifies $T_n[g](1)$ with the directional polynomial
+`taylor_linear_bound_v` · first-order Taylor bound for $f : V \to W$
+
+Let $V$ and $W$ be `normedModType R` spaces. Assume $D\subseteq V$ is convex, $a,b\in D$, and $f$ is Fréchet differentiable at every point of $D$.
 
 ```math
-T_n[f](a+h) = \sum_{i=0}^n \frac{1}{i!} D_h^i f(a).
+\begin{aligned}
+&\forall\,y\in D,\ \forall\,v\in V,\quad
+\lVert Df(y)[v]-Df(a)[v]\rVert \le L\lVert y-a\rVert\lVert v\rVert\\
+\Longrightarrow\quad
+&\lVert f(b)-f(a)-Df(a)[b-a]\rVert \le \frac{L}{2}\lVert b-a\rVert^2.
+\end{aligned}
 ```
 
-`taylor_expansion_bound_v` uses convexity to keep the segment inside the domain.
+The proof applies `taylor_expansion_bound` at degree one to $g(t)=f(a+t(b-a))$ on $[0,1]$. The chain rule gives $g'(t)=Df(a+t(b-a))[b-a]$.
 
 `taylor_theorem` · [Taylor's theorem in one real variable](https://en.wikipedia.org/wiki/Taylor%27s_theorem#Statement_of_the_theorem)
 
