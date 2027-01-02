@@ -1,10 +1,8 @@
-(* Taylor remainder theorems:
+(* Taylor remainder theorems
    1. local_taylor_helpers -- local derivatives and difference quotients
-   2. vector_comparison and interval_comparison -- Cauchy mean value inequality
-   3. taylor_remainders    -- bounds at a fixed center and order
-      - taylor_bound       -- interval bound for R -> W
-      - local_taylor       -- Peano and local big-O remainder bounds
-   4. taylor_bound_v       -- first-order Frechet bound for V -> W *)
+   2. vector_comparison and interval_comparison -- mean value inequalities
+   3. taylor_remainders -- interval and local bounds for R -> W
+   4. taylor_bound_v -- first-order Frechet bound for V -> W *)
 
 From mathcomp Require Import boot order ssralg ssrnum interval interval_inference.
 From mathcomp Require Import boolp classical_sets functions reals.
@@ -30,18 +28,18 @@ Local Lemma near_all_below (P : nat -> R -> Prop) (a : R) (n : nat) :
   (forall d : nat, (d < n)%N -> \forall x \near a, P d x) ->
   \forall x \near a, forall d : nat, (d < n)%N -> P d x.
 Proof.
-elim: n => [|n IH] H.
+elim: n => [|n IH] near_each.
 - apply: nearW.
   move=> x d.
   by [].
-- (* Split d < n + 1 into d < n (IH) and d = n (H n) *)
+- (* Split d < n + 1 into d < n (IH) and d = n (near_each n) *)
   have lower : \forall x \near a, forall d : nat, (d < n)%N -> P d x.
   + apply: IH.
     move=> d dn.
-    apply: H.
+    apply: near_each.
     by lia.
   have top : \forall x \near a, P n x.
-  + exact: (H n (ltnSn n)).
+  + exact: (near_each n (ltnSn n)).
   have both : \forall x \near a,
       (forall d : nat, (d < n)%N -> P d x) /\ P n x.
   + exact: (filterI lower top).
@@ -69,107 +67,25 @@ have both : \forall y \near a, P y /\ Q y.
 - exact: (filterI nearP nearQ).
 move/nbhs_normP: both => [r /= r_pos ball_pq].
 
+(* Use one radius for both conclusions. *)
+have both_in (y : R) : y \in `]a - r, a + r[%R -> P y /\ Q y.
+- move=> y_in.
+  apply: ball_pq.
+  rewrite /ball_ /= ltr_distlC.
+  move: y_in.
+  by rewrite in_itv /=.
+
 exists r.
 split.
 - exact: r_pos.
 - split.
-  + move=> y y_in.
-    have [hp _] : P y /\ Q y.
-    * apply: ball_pq.
-      rewrite /ball_ /= ltr_distlC.
-      move: y_in.
-      by rewrite in_itv /=.
-    exact: hp.
-  + move=> y y_in.
-    have [_ hq] : P y /\ Q y.
-    * apply: ball_pq.
-      rewrite /ball_ /= ltr_distlC.
-      move: y_in.
-      by rewrite in_itv /=.
-    exact: hq.
-Qed.
-
-(* y in (a - r, a + r) => (y - delta, y + delta) subset (a - r, a + r) *)
-Local Lemma open_itv_nbhs (a r y : R) :
-  y \in `]a - r, a + r[%R ->
-  \forall z \near y, z \in `]a - r, a + r[%R.
-Proof.
-rewrite in_itv /=.
-move=> /andP [ay yr].
-pose delta := minr (y - (a - r)) (a + r - y).
-have delta_pos : 0 < delta.
-- rewrite /delta lt_min.
-  apply/andP.
-  split.
-  + by lra.
-  + by lra.
-have delta_le_l : delta <= y - (a - r).
-- by rewrite /delta ge_min lexx.
-have delta_le_r : delta <= a + r - y.
-- by rewrite /delta ge_min lexx orbT.
-
-apply/nbhs_normP.
-exists delta.
-- exact: delta_pos.
-- move=> z /= yz.
-  rewrite /ball_ ltr_distlC in yz.
-  rewrite in_itv /=.
-  apply/andP.
-  split.
-  + by lra.
-  + by lra.
+  + move=> y /both_in [py _].
+    exact: py.
+  + move=> y /both_in [_ qy].
+    exact: qy.
 Qed.
 
 Context (W : normedModType R).
-
-(* g1 = g2 near y => their difference quotient filters at 0' coincide *)
-Local Lemma near_eq_diff_quotient (g1 g2 : R -> W) (y : R) :
-  (\forall z \near y, g1 z = g2 z) ->
-  (fun h : R => h^-1 *: ((g1 \o shift y) (h *: 1) - g1 y)) @ (0 : R)^' =
-  (fun h : R => h^-1 *: ((g2 \o shift y) (h *: 1) - g2 y)) @ (0 : R)^'.
-Proof.
-move=> eq_near.
-have eq_at_y : g1 y = g2 y.
-- change ((fun z : R => g1 z = g2 z) y).
-  exact: (nbhs_singleton eq_near).
-
-(* h -> 0' => h + y -> y => g1(h + y) = g2(h + y) near 0' *)
-have shift_cvg : (fun h : R => h + y) @ (0 : R)^' --> y.
-- rewrite -[X in _ --> X](add0r y).
-  apply: cvgD.
-  + exact: nbhs_dnbhs.
-  + exact: cvg_cst.
-have near_shift : \forall h \near (0 : R)^', g1 (h + y) = g2 (h + y).
-- change (((fun h : R => h + y) @ (0 : R)^') (fun z : R => g1 z = g2 z)).
-  apply: shift_cvg.
-  exact: eq_near.
-
-apply: near_eq_cvg_eq.
-move: near_shift.
-apply: filterS.
-move=> h eq_hy.
-by rewrite /comp /shift scaler1 eq_hy eq_at_y.
-Qed.
-
-(* g1 = g2 near y => (g1'(y) exists => g2'(y) exists) *)
-Local Lemma near_eq_derivable (g1 g2 : R -> W) (y : R) :
-  (\forall z \near y, g1 z = g2 z) ->
-  derivable g1 y 1 -> derivable g2 y 1.
-Proof.
-move=> eq_near.
-have eq_q := near_eq_diff_quotient eq_near.
-by rewrite /derivable eq_q.
-Qed.
-
-(* g1 = g2 near y => g1'(y) = g2'(y) *)
-Local Lemma near_eq_derive1 (g1 g2 : R -> W) (y : R) :
-  (\forall z \near y, g1 z = g2 z) ->
-  g1^`() y = g2^`() y.
-Proof.
-move=> eq_near.
-have eq_q := near_eq_diff_quotient eq_near.
-by rewrite !derive1E /derive eq_q.
-Qed.
 
 (* g1^{(j)}, g2^{(j)} differentiable on (a - r, a + r) for j < d
    => (g1 - g2)^{(d)}(y) = g1^{(d)}(y) - g2^{(d)}(y) on (a - r, a + r) *)
@@ -199,7 +115,7 @@ elim: d => [|d IH] dg1 dg2 y y_in.
       by lia.
     * exact: z_in.
   have eq_near : \forall z \near y, (g1 - g2)^`(d) z = (g1^`(d) - g2^`(d)) z.
-  + have in_near := open_itv_nbhs y_in.
+  + have in_near := near_in_itvoo y_in.
     move: in_near.
     apply: filterS.
     exact: eq_prev.
@@ -209,12 +125,8 @@ elim: d => [|d IH] dg1 dg2 y y_in.
   have eq_d := near_eq_derive1 eq_near.
   rewrite eq_d derive1E.
   rewrite deriveB.
-  + apply: dg1.
-    * exact: ltnSn.
-    * exact: y_in.
-  + apply: dg2.
-    * exact: ltnSn.
-    * exact: y_in.
+  + exact: (dg1 d (ltnSn d) y y_in).
+  + exact: (dg2 d (ltnSn d) y y_in).
   by rewrite -!derive1E -!derive1nS.
 Qed.
 
@@ -245,7 +157,7 @@ have eq_in :
     by lia.
   + exact: z_in.
 have eq_near : \forall z \near y, (g1^`(d) - g2^`(d)) z = (g1 - g2)^`(d) z.
-- have in_near := open_itv_nbhs y_in.
+- have in_near := near_in_itvoo y_in.
   move: in_near.
   apply: filterS.
   exact: eq_in.
@@ -253,12 +165,8 @@ have eq_near : \forall z \near y, (g1^`(d) - g2^`(d)) z = (g1 - g2)^`(d) z.
 apply: near_eq_derivable.
 - exact: eq_near.
 - apply: derivableB.
-  + apply: dg1.
-    * exact: leqnn.
-    * exact: y_in.
-  + apply: dg2.
-    * exact: leqnn.
-    * exact: y_in.
+  + exact: (dg1 d (leqnn d) y y_in).
+  + exact: (dg2 d (leqnn d) y y_in).
 Qed.
 
 (* (T_{d+n}[f])^{(d)} = T_n[f^{(d)}] *)
@@ -275,6 +183,16 @@ elim: d f => [|d IH] f.
     exact: derive_taylor_sumS.
   rewrite IH.
   by rewrite derive1Sn.
+Qed.
+
+(* Express the residual degree directly for a fixed polynomial. *)
+Local Lemma derive1n_taylor_sum_le (f : R -> W) (a : R) (m d : nat) :
+  (d <= m)%N ->
+  (taylor_sum f m a)^`(d) = taylor_sum (f^`(d)) (m - d) a.
+Proof.
+move=> d_le_m.
+rewrite -[in LHS](subnKC d_le_m).
+exact: derive1n_taylor_sum.
 Qed.
 
 (* g'(a) exists => h^{-1} *: (g(a + h) - g(a)) -> g'(a) as h -> 0' *)
@@ -450,6 +368,52 @@ split.
   exact: (increment t t_in).
 Qed.
 
+(* The slope comparison only needs an extremum of the absolute gap.
+   This step is independent of how the comparison function p was chosen. *)
+Local Lemma slope_at_gap_max (f : R -> W) (p : R -> R) (a b c : R) :
+  c \in `]a, b[%R -> derivable f c 1 -> derivable p c 1 ->
+  {in `[a, b]%R, forall t : R,
+    `| `|f t - f a| - (p t - p a)| <= `| `|f c - f a| - (p c - p a)|} ->
+  `|p^`() c| <= `|f^`() c|.
+Proof.
+move=> c_in f_derivable p_derivable.
+pose gap (t : R) := `|f t - f a| - (p t - p a).
+move=> largest.
+change ({in `[a, b]%R, forall t : R, `|gap t| <= `|gap c|}) in largest.
+
+(* The sign of the gap selects p or -p. The reverse triangle inequality
+   bounds the corresponding scalar increments by the norm of f(t) - f(c). *)
+have dist (t : R) : `| `|f t - f a| - `|f c - f a| | <= `|f t - f c|.
+- have triangle := ler_dist_dist (f t - f a) (f c - f a).
+  by rewrite opprB addrA subrK in triangle.
+case: (leP 0 (gap c)) => sign.
+- rewrite -[p^`() c]opprK normrN.
+  rewrite derive1E -deriveN // -derive1E.
+  apply: norm_slope_bound.
+  + exact: c_in.
+  + exact: f_derivable.
+  + exact: (derivableN p_derivable).
+  + move=> t t_in.
+    have bound := largest t t_in.
+    rewrite [`|gap c|]ger0_norm // ler_norml in bound.
+    have triangle := dist t.
+    rewrite ler_norml in triangle.
+    rewrite /gap in bound.
+    rewrite !fctE.
+    by lra.
+- apply: norm_slope_bound.
+  + exact: c_in.
+  + exact: f_derivable.
+  + exact: p_derivable.
+  + move=> t t_in.
+    have bound := largest t t_in.
+    rewrite [`|gap c|]ltr0_norm // ler_norml in bound.
+    have triangle := dist t.
+    rewrite ler_norml in triangle.
+    rewrite /gap in bound.
+    by lra.
+Qed.
+
 (* Cauchy's mean value inequality for a normed-space-valued numerator. *)
 Lemma cauchy_MVT_norm (f df : R -> W) (g dg : R -> R) (a b : R) :
   a < b ->
@@ -491,38 +455,12 @@ have dp : is_derive c 1 p (k * dg c).
   exact: (g_dg c c_in).
 have [p_derivable p_val] := dp.
 
-(* The sign of the gap selects p or -p. The reverse triangle inequality
-   bounds the corresponding scalar increments by the norm of f(t) - f(c). *)
-have dist (t : R) : `| `|f t - f a| - `|f c - f a| | <= `|f t - f c|.
-- have triangle := ler_dist_dist (f t - f a) (f c - f a).
-  by rewrite opprB addrA subrK in triangle.
 have slope : `|p^`() c| <= `|f^`() c|.
-- case: (leP 0 (gap c)) => sign.
-  + rewrite -[p^`() c]opprK normrN.
-    rewrite derive1E -deriveN // -derive1E.
-    apply: norm_slope_bound.
-    * exact: c_in.
-    * exact: f_derivable.
-    * exact: (derivableN p_derivable).
-    * move=> t t_in.
-      have bound := largest t t_in.
-      rewrite [`|gap c|]ger0_norm // ler_norml in bound.
-      have triangle := dist t.
-      rewrite ler_norml in triangle.
-      rewrite /gap in bound.
-      rewrite !fctE.
-      by lra.
-  + apply: norm_slope_bound.
-    * exact: c_in.
-    * exact: f_derivable.
-    * exact: p_derivable.
-    * move=> t t_in.
-      have bound := largest t t_in.
-      rewrite [`|gap c|]ltr0_norm // ler_norml in bound.
-      have triangle := dist t.
-      rewrite ler_norml in triangle.
-      rewrite /gap in bound.
-      by lra.
+- apply: slope_at_gap_max.
+  + exact: c_in.
+  + exact: f_derivable.
+  + exact: p_derivable.
+  + exact: largest.
 
 (* Divide by |g'(c)| to recover the endpoint ratio. *)
 exists c.
@@ -540,20 +478,6 @@ Context (R : realType) (W : normedModType R).
 Context (a : R) (taylor_interval : interval R).
 Hypothesis a_in : a \in taylor_interval.
 
-(* The closed segment between a and x stays in the interval. *)
-Local Lemma taylor_segment_subset (x : R) : x \in taylor_interval ->
-  {subset `[minr a x, maxr a x]%R <= taylor_interval}.
-Proof.
-case: taylor_interval a_in => l u.
-rewrite !itv_boundlr.
-move=> /andP [la au] /andP [lx xu].
-apply: interval.subset_itv.
-- rewrite /minr.
-  by case: ifP.
-- rewrite /maxr.
-  by case: ifP.
-Qed.
-
 (* Compare u with P(z) = (z - a)^(k+1). The case k = 0 is the usual
    mean value inequality, and k = i+1 lowers the Taylor degree by one. *)
 Local Lemma cauchy_MVT_power (u du : R -> W) (k : nat) (x : R) :
@@ -563,7 +487,7 @@ Local Lemma cauchy_MVT_power (u du : R -> W) (k : nat) (x : R) :
     `|u x - u a| / `|x - a|^+k.+1 <= `|du xi| / (k.+1%:R * `|xi - a|^+k)].
 Proof.
 move=> u_du x_in xa.
-have closed_subset := taylor_segment_subset x_in.
+have closed_subset := taylor_segment_subset a_in x_in.
 have open_subset : {subset `]minr a x, maxr a x[%R <= taylor_interval}.
 - move=> z z_in.
   apply: closed_subset.
@@ -642,7 +566,9 @@ Local Abbreviation remainder d i := (f^`(d) - taylor_sum (f^`(d)) i a).
 
 (* remainder d i a = f^{(d)}(a) - T_i[f^{(d)}](a) = 0 *)
 Local Lemma taylor_remainder_center (d i : nat) : remainder d i a = 0.
-Proof. by rewrite !fctE taylor_sum_center subrr. Qed.
+Proof.
+by rewrite !fctE taylor_sum_center subrr.
+Qed.
 
 (* (remainder d (i+1))'(y) = remainder (d+1) i y *)
 Local Lemma is_derive_taylor_remainderS (d i : nat) (y : R) :
@@ -708,7 +634,8 @@ elim: i d => [|i IH] d.
   + exact: xi_in.
 Qed.
 
-(* Specialize to (d, i) = (0, n): |f(x) - T_n[f](x)| <= (L / (n+1)!) |x - a|^{n+1} *)
+(* An explicit bound on the entire interval needs only a bound on the
+   variation of the highest derivative relative to the center. *)
 Lemma taylor_expansion_bound (x : R) :
   x \in taylor_interval ->
   `|f x - taylor_sum f n a x| <= L / n.+1`!%:R * `|x - a|^+n.+1.
@@ -736,7 +663,8 @@ Theorem taylor_theorem (eps : R) :
 Proof.
 move=> eps_pos.
 
-(* Find r > 0 so f^{(d)} is differentiable (d < n) and f^{(n)} has linear approx on I = (a - r, a + r) *)
+(* Choose a common radius so the linear approximation and all lower
+   derivative hypotheses hold on the same interval. *)
 have [r [r_pos [df_itv approx_itv]]] :
     exists r : R,
       0 < r /\
@@ -753,20 +681,13 @@ have a_in : a \in I.
 - rewrite /I in_itv /=.
   by lra.
 
-(* Define T := T_{n+1}[f] and g := f - T, and establish their derivatives on I *)
+(* Subtracting T cancels the derivatives of f at the center. *)
 pose T := taylor_sum f n.+1 a.
 pose g := f - T.
-have dT_eq (d : nat) : (d <= n.+1)%N ->
-    T^`(d) = taylor_sum (f^`(d)) (n.+1 - d) a.
-- move=> dn.
-  have nS_eq : (d + (n.+1 - d) = n.+1)%N.
-  + exact: (subnKC dn).
-  rewrite /T -[in LHS]nS_eq.
-  exact: derive1n_taylor_sum.
 have dT_derivable (d : nat) : (d <= n.+1)%N ->
     {in I, forall y : R, derivable (T^`(d)) y 1}.
 - move=> dn y _.
-  rewrite dT_eq.
+  rewrite /T derive1n_taylor_sum_le.
   + exact: dn.
   exact: taylor_sum_derivable.
 have dg_derivable (d : nat) : (d < n)%N ->
@@ -792,52 +713,39 @@ have dg_eq (d : nat) : (d <= n)%N ->
     apply: dT_derivable.
     by lia.
 
-(* g^{(d)}(a) = 0 for d <= n, so T_m[g] = 0 and |g^{(n)}(y) - g^{(n)}(a)| <= eps |y - a| on I *)
+(* All derivatives through order n vanish at a. At order n the remaining
+   difference is exactly the error of the linear approximation. *)
 have dg_center (d : nat) : (d <= n)%N -> g^`(d) a = 0.
 - move=> dn.
   rewrite dg_eq //.
-  rewrite dT_eq.
+  rewrite /T derive1n_taylor_sum_le.
   + by lia.
   by rewrite taylor_sum_center subrr.
-have taylor_g_zero (x : R) : taylor_sum g n a x = 0.
-- rewrite /taylor_sum fct_sumE.
-  apply: big1.
-  move=> i _.
-  rewrite /taylor_term !fctE.
-  rewrite dg_center.
-  + by rewrite -ltnS.
-  by rewrite scaler0.
 have dg_n_bound :
     {in I, forall y : R, `|g^`(n) y - g^`(n) a| <= eps * `|y - a|}.
 - move=> y y_in.
   rewrite dg_center //.
   rewrite subr0.
   rewrite dg_eq //.
-  rewrite dT_eq.
+  rewrite /T derive1n_taylor_sum_le.
   + exact: leqnSn.
-  rewrite subSnn.
-  rewrite taylor_sumS taylor_sum0.
-  rewrite /taylor_term !fctE.
+  rewrite subSnn taylor_linearE.
   rewrite derive1n1 -derive1nS.
-  rewrite factS fact0 muln1 invr1 mul1r expr1.
   rewrite opprD addrA.
   exact: (approx_itv y y_in).
 
-(* Apply taylor_expansion_bound to g on I: |f(x) - T_{n+1}[f](x)| <= (eps / (n+1)!) |x - a|^{n+1} *)
-have itv_near := open_itv_nbhs a_in.
+(* Apply the interval bound to g. Its degree-n Taylor polynomial is zero. *)
+have itv_near := near_in_itvoo a_in.
 move: itv_near.
 apply: filterS.
 move=> x x_in.
-have rem_bound :
-    `|f x - taylor_sum f n.+1 a x| <= eps / n.+1`!%:R * `|x - a|^+n.+1.
-- have g_bound : `|g x - taylor_sum g n a x| <= eps / n.+1`!%:R * `|x - a|^+n.+1.
-  + apply: taylor_expansion_bound.
-    * exact: a_in.
-    * exact: dg_derivable.
-    * exact: dg_n_bound.
-    * exact: x_in.
-  rewrite taylor_g_zero subr0 /g /T !fctE in g_bound.
-  exact: g_bound.
+have rem_bound : `|g x - taylor_sum g n a x| <= eps / n.+1`!%:R * `|x - a|^+n.+1.
+- apply: taylor_expansion_bound.
+  + exact: a_in.
+  + exact: dg_derivable.
+  + exact: dg_n_bound.
+  + exact: x_in.
+rewrite (taylor_sum_zero x dg_center) subr0 /g /T !fctE in rem_bound.
 
 (* 1 <= (n+1)! => eps / (n+1)! <= eps, then combine with rem_bound *)
 have fact_ge1 : (1 : R) <= n.+1`!%:R.
@@ -851,28 +759,27 @@ have pow_ge0 : 0 <= `|x - a|^+n.+1.
 by nra.
 Qed.
 
-(* Local big-O remainder: exists C > 0, |f(x) - T_n[f](x)| <= C |x - a|^{n+1} near a *)
+(* Use this local bound when no Lipschitz constant on an interval is available. *)
 Lemma taylor_expansion_big_O :
   exists2 C : R, 0 < C &
     \forall x \near a, `|f x - taylor_sum f n a x| <= C * `|x - a|^+n.+1.
 Proof.
-(* Peano theorem at n + 1 with eps = 1 *)
+(* With eps = 1, the Peano remainder contributes 1 to the constant.
+   The omitted term of degree n + 1 contributes the norm of its coefficient. *)
 have peano := taylor_theorem ltr01.
-
-(* Set c = f^{(n+1)}(a) / (n+1)! and C = 1 + |c| > 0 *)
 pose c := n.+1`!%:R^-1 *: f^`(n.+1) a.
 exists (1 + `|c|).
 - have c_ge0 : 0 <= `|c|.
   + exact: normr_ge0.
   by lra.
 
-(* |f(x) - T_n(x)| <= |f(x) - T_{n+1}(x)| + |c| |x - a|^{n+1} <= (1 + |c|) |x - a|^{n+1} *)
+(* Split off the omitted term so both bounds share the factor |x - a|^(n+1). *)
 move: peano.
 apply: filterS.
 move=> x rem_bound.
 rewrite (_ : f x - taylor_sum f n a x =
     (f x - taylor_sum f n.+1 a x) + (x - a)^+n.+1 *: c).
-- rewrite taylor_sumS /taylor_term !fctE /c.
+- rewrite taylor_sumS taylor_termE /c.
   by rewrite scalerA mulrC opprD addrA subrK.
 apply: le_trans.
 - exact: ler_normD.

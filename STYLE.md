@@ -27,7 +27,7 @@ This document defines the coding and proof style for this repository. Follow Mat
 
 - **Definitions and their API**: Put basic evaluation and rewrite lemmas near the definition. Choose a consistent mathematical form for downstream proofs. For example, `taylor_sumS` exposes the last term of the sum without requiring callers to know its indexing.
   - Unfold definitions in their basic lemmas and unfold proof-local abbreviations freely. Repeated unfolding in callers is a reason to look for or add a rewrite lemma.
-  - Follow MathComp names such as `taylor_sumS`, `op_normD` and `op_normZ`. For example, the following proposed evaluation lemma would replace repeated `rewrite /taylor_term !fctE.` in callers.
+  - Follow MathComp names such as `taylor_sumS`, `op_normD` and `op_normZ`. This evaluation lemma from [taylor_poly.v](./taylor_poly.v) replaces repeated `rewrite /taylor_term !fctE.` in callers.
 
   ```coq
   Lemma taylor_termE (i : nat) (x : R) :
@@ -59,7 +59,7 @@ This document defines the coding and proof style for this repository. Follow Mat
 - **Choosing the scope of a proof step**:
   - Keep branch-specific reasoning and steps tied to a local `pose` in a typed `have`. Name a step once if it recurs in the same proof.
   - Try stating the step on its own. If it drops significant assumptions, has a clear mathematical meaning, or simplifies several proofs in the file, extract a `Local Lemma`.
-  - For a reusable fact, look for an existing lemma across files and in MathComp. Put a missing shared lemma next to the concept it describes. For instance, the `taylor_g_zero` step in `taylor_theorem` needs only vanishing derivatives through order `n` at the center. It can be stated for any such function, independently of the Peano estimate.
+  - For a reusable fact, look for an existing lemma across files and in MathComp. Put a missing shared lemma next to the concept it describes. For instance, `taylor_sum_zero` needs only vanishing derivatives through order `n` at the center. It applies independently of the Peano estimate that uses it.
 - **Proof length**: Above 50 lines, review the proof for independent arguments. Above 100, try splitting it. These are review prompts. Keep a coherent argument together when extraction would just pass its entire local context through a helper.
 - **Local variable and hypothesis naming**:
   - Prefer descriptive `snake_case` with consistent suffixes (`a_in`, `C_pos`, `norm_ge0`, `x_neq_a`, `rem_bound`, `C_bound`, `df_near`, `F_derivable`).
@@ -136,7 +136,7 @@ This document defines the coding and proof style for this repository. Follow Mat
 | Statements | Split independent results, keep a shared radius in `nbhs_open_itv2` | Losing the common witness |
 | Public documentation | Explain when to use the local or interval estimate | Repeating the type or detailing tactics |
 | Proof comments | Explain a choice in English and ASCII math, preserve it during edits | Narrating each tactic or retaining a stale explanation |
-| Helper scope | Try stating `taylor_g_zero` using only vanishing derivatives | Carrying unrelated hypotheses into a helper |
+| Helper scope | State `taylor_sum_zero` using only vanishing derivatives | Carrying unrelated hypotheses into a helper |
 | Proof length | Review above 50 lines, try a split above 100 | Compressing tactics to satisfy a line count |
 | Fréchet differential | `'d f a h` | Hiding the direction in a local notation |
 | Abbreviations | `Local Abbreviation`, `pose`, original names in public API | `Local Notation "'T_' '(' n ')'"` |
@@ -146,7 +146,7 @@ This document defines the coding and proof style for this repository. Follow Mat
 
 ## 5. Canonical Example
 
-Adapted from `local_taylor` in [taylor.v](./taylor.v), using the proposed `taylor_termE` from Section 1. The declaration comment explains when the result applies. The proof comments explain the choice of constant and the reduction to the triangle inequality.
+Excerpt from `local_taylor` in [taylor.v](./taylor.v), using `taylor_termE` from Section 1. The declaration comment explains when the result applies. The proof comments explain the choice of constant and the reduction to the triangle inequality.
 
 ```coq
 Section taylor_remainders.

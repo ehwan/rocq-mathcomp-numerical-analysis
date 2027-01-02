@@ -20,20 +20,6 @@ Context (taylor_interval : interval R) (a_in : a \in taylor_interval).
 Context (F_derivable : forall d : nat, (d <= n)%N ->
   {in taylor_interval, forall y : R, derivable (f^`(d)) y 1}).
 
-(* D = taylor_interval. a, x in D => [min(a,x), max(a,x)] subset D. *)
-Local Lemma taylor_segment_subset (x : R) : x \in taylor_interval ->
-  {subset `[minr a x, maxr a x]%R <= taylor_interval}.
-Proof.
-case: taylor_interval a_in => l u.
-rewrite !itv_boundlr.
-move=> /andP [la au] /andP [lx xu].
-apply: interval.subset_itv.
-- rewrite /minr.
-  by case: ifP.
-- rewrite /maxr.
-  by case: ifP.
-Qed.
-
 (* Taylor term viewed as a function of the expansion center *)
 Local Abbreviation taylor_center_term x :=
   (fun d : nat => f^`(d) * cst d`!%:R^-1 * (cst x - id)^+d).
@@ -41,10 +27,10 @@ Local Abbreviation taylor_center_term x :=
 Local Lemma taylor_center_sumE (x : R) (d : nat) (a' : R) :
   (\sum_(i < d.+1) taylor_center_term x i) a' = taylor_sum f d a' x.
 Proof.
-rewrite /taylor_sum !fct_sumE.
+rewrite taylor_sumE fct_sumE.
 apply: eq_bigr.
 move=> i _.
-rewrite /taylor_term !fctE.
+rewrite taylor_termE !fctE.
 by rewrite -mulrA mulrC.
 Qed.
 
@@ -112,8 +98,55 @@ elim: n.
   by field.
 Qed.
 
-(* Lagrange remainder:
-   exists xi in D, f(x) = T_n[f](x) + (f^{(n+1)}(xi) / (n+1)!) (x - a)^{n+1}. *)
+(* Compare the two functions on the segment in either direction.
+   Reversing the endpoints changes both signs in the quotient. *)
+Local Lemma cauchy_center_ratio (G P : R -> R) (x : R) :
+  x != a ->
+  {subset `[minr a x, maxr a x]%R <= taylor_interval} ->
+  {in taylor_interval, forall b : R, derivable G b 1} ->
+  (forall b : R, derivable P b 1) ->
+  (forall b : R, b \in `]minr a x, maxr a x[%R -> 'D_1 P b != 0) ->
+  exists2 xi : R, xi \in `]minr a x, maxr a x[%R &
+    'D_1 G xi / 'D_1 P xi = (G a - G x) / (P a - P x).
+Proof.
+move=> x_neq_a closed_subset G_derivable P_derivable dP_neq.
+have min_lt_max : minr a x < maxr a x.
+- rewrite lt_max !gt_min !ltxx /= orbF.
+  exact: lt_total.
+have [xi xi_in ratio] :
+    exists2 xi : R, xi \in `]minr a x, maxr a x[%R &
+      'D_1 G xi / 'D_1 P xi =
+        (G (maxr a x) - G (minr a x)) / (P (maxr a x) - P (minr a x)).
+- apply: cauchy_MVT.
+  + exact: min_lt_max.
+  + apply: derivable_within_continuous.
+    move=> b b_in.
+    apply: G_derivable.
+    exact: (closed_subset b b_in).
+  + apply: derivable_within_continuous.
+    move=> b _.
+    exact: P_derivable.
+  + move=> b b_in.
+    apply: derivableP.
+    apply: G_derivable.
+    apply: closed_subset.
+    exact: (subset_itv_oo_cc b_in).
+  + move=> b _.
+    exact: (derivableP (P_derivable b)).
+  + exact: dP_neq.
+
+exists xi.
+- exact: xi_in.
+- rewrite ratio /minr /maxr.
+  case: ifP.
+  + move=> _.
+    rewrite -[G x - G a]opprB -[P x - P a]opprB.
+    by rewrite divrNN.
+  + by [].
+Qed.
+
+(* For scalar functions, use a single intermediate point to express
+   the remainder exactly, even when x is to the left of a. *)
 Lemma taylor_expansion_lagrange (x : R) :
   x \in taylor_interval ->
   exists2 xi : R, xi \in taylor_interval &
@@ -121,13 +154,13 @@ Lemma taylor_expansion_lagrange (x : R) :
 Proof.
 move=> x_in.
 case: (eqVneq x a) => [-> | x_neq_a].
-- (* Trivial case x = a *)
+- (* At the center the segment collapses, so use a itself as the witness. *)
   exists a.
   + exact: a_in.
   + rewrite taylor_sum_center.
     rewrite subrr expr0n /=.
     by lra.
-- (* Define G(b) = f(x) - T_n[f](b; x) and P(b) = (x - b)^{n+1} *)
+- (* Vary the expansion center while keeping the evaluation point x fixed. *)
   pose G := cst (f x) - \sum_(i < n.+1) taylor_center_term x i.
   pose P := (cst x - id)^+n.+1.
   have G_derivable (b : R) : b \in taylor_interval -> derivable G b 1.
@@ -152,12 +185,8 @@ case: (eqVneq x a) => [-> | x_neq_a].
     rewrite derive_val !fctE /GRing.scale /=.
     by ring.
 
-  (* Interval and non-vanishing properties on [min(a, x), max(a, x)] *)
-  have closed_subset : {subset `[minr a x, maxr a x]%R <= taylor_interval}.
-  + exact: (taylor_segment_subset x_in).
-  have min_lt_max : minr a x < maxr a x.
-  + rewrite lt_max !gt_min !ltxx /= orbF.
-    exact: lt_total.
+  (* The open segment excludes x, so the comparison derivative is nonzero. *)
+  have closed_subset := taylor_segment_subset a_in x_in.
   have sub_neq (b : R) : b \in `]minr a x, maxr a x[%R -> x - b != 0.
   + rewrite subr_eq0.
     move=> b_in.
@@ -169,27 +198,14 @@ case: (eqVneq x a) => [-> | x_neq_a].
   have succ_neq : n.+1%:R != 0 :> R.
   + by rewrite pnatr_eq0.
 
-  (* Apply Cauchy MVT to G and P on [min(a, x), max(a, x)] *)
   have [xi xi_in ratio] :
       exists2 xi : R, xi \in `]minr a x, maxr a x[%R &
-        'D_1 G xi / 'D_1 P xi =
-          (G (maxr a x) - G (minr a x)) / (P (maxr a x) - P (minr a x)).
-  + apply: cauchy_MVT.
-    * exact: min_lt_max.
-    * apply: derivable_within_continuous.
-      move=> b b_in.
-      apply: G_derivable.
-      exact: (closed_subset b b_in).
-    * apply: derivable_within_continuous.
-      move=> b _.
-      exact: P_derivable.
-    * move=> b b_in.
-      apply: derivableP.
-      apply: G_derivable.
-      apply: closed_subset.
-      exact: (subset_itv_oo_cc b_in).
-    * move=> b _.
-      exact: (derivableP (P_derivable b)).
+        'D_1 G xi / 'D_1 P xi = (G a - G x) / (P a - P x).
+  + apply: cauchy_center_ratio.
+    * exact: x_neq_a.
+    * exact: closed_subset.
+    * exact: G_derivable.
+    * exact: P_derivable.
     * move=> b b_in.
       rewrite dP oppr_eq0.
       apply: mulf_neq0.
@@ -211,22 +227,13 @@ case: (eqVneq x a) => [-> | x_neq_a].
     * apply: expf_neq0.
       exact: (sub_neq xi xi_in).
     by field.
-  have endpoint_ratio :
-      (G (maxr a x) - G (minr a x)) / (P (maxr a x) - P (minr a x)) =
-      (G a - G x) / (P a - P x).
-  + rewrite /minr /maxr.
-    case: ifP.
-    * move=> _.
-      rewrite -[G x - G a]opprB -[P x - P a]opprB.
-      by rewrite divrNN.
-    * by [].
   have power_neq : (x - a)^+n.+1 != 0.
   + apply: expf_neq0.
     by rewrite subr_eq0.
 
   exists xi.
   + exact: xi_in_interval.
-  + rewrite -derivative_ratio ratio endpoint_ratio.
+  + rewrite -derivative_ratio ratio.
     rewrite /G /P !fctE.
     rewrite !taylor_center_sumE taylor_sum_center.
     rewrite !subrr expr0n /=.

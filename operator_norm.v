@@ -24,7 +24,7 @@ Local Abbreviation unit_values A :=
 (* The real supremum defaults to zero for an unbounded set. *)
 Definition op_norm (A : {linear V -> W}) : R := sup (unit_values A).
 
-(* Zero belongs to the unit ball. Continuity supplies a finite upper bound. *)
+(* The image contains zero even before boundedness has been established. *)
 Local Lemma unit_values_nonempty (A : {linear V -> W}) :
   unit_values A !=set0.
 Proof.
@@ -41,6 +41,8 @@ move=> cont_A v v_unit.
 have bounded : has_sup (unit_values A).
 - split.
   + exact: unit_values_nonempty.
+
+  (* Continuity supplies a uniform upper bound on the unit ball. *)
   move/linear_bounded_continuous/bounded_funP: cont_A => /(_ 1) [M bound].
   exists M.
   move=> r [u u_unit ->].
@@ -66,13 +68,15 @@ move=> r [v v_unit ->].
 exact: normr_ge0.
 Qed.
 
-(* Scale a nonzero vector to the unit sphere. *)
+(* Use continuity to rule out the fallback value for an unbounded image. *)
 Lemma op_norm_apply (A : {linear V -> W}) (v : V) :
   continuous A -> `|A v| <= op_norm A * `|v|.
 Proof.
 move=> cont_A.
 case: (eqVneq v 0) => [-> | v_neq0].
 - by rewrite linear0 !normr0 mulr0.
+
+(* Scaling to the unit sphere lets us use the defining supremum. *)
 have v_pos : 0 < `|v|.
 - by rewrite normr_gt0.
 have unit : `|(`|v|^-1 *: v)| <= 1.
@@ -81,6 +85,7 @@ have bound := op_norm_unit cont_A unit.
 by rewrite linearZ normrZ normfV ger0_norm // ler_pdivrMl // mulrC in bound.
 Qed.
 
+(* A zero norm characterizes the zero map among continuous linear maps. *)
 Lemma op_norm_eq0 (A : {linear V -> W}) :
   continuous A -> (op_norm A = 0 <-> A = 0).
 Proof.
@@ -137,6 +142,7 @@ rewrite ler_pdivlMl // -normrZ.
 exact: (op_norm_unit cont_scaled v_unit).
 Qed.
 
+(* Bound the two summands on the same unit vector before taking the supremum. *)
 Lemma op_normD (A B : {linear V -> W}) :
   continuous A -> continuous B -> op_norm (A + B) <= op_norm A + op_norm B.
 Proof.
@@ -146,9 +152,9 @@ move=> v v_unit.
 change (`|A v + B v| <= op_norm A + op_norm B).
 apply: le_trans.
 - exact: ler_normD.
-apply: lerD.
-- exact: (op_norm_unit cont_A v_unit).
-- exact: (op_norm_unit cont_B v_unit).
+- apply: lerD.
+  + exact: (op_norm_unit cont_A v_unit).
+  + exact: (op_norm_unit cont_B v_unit).
 Qed.
 
 End OperatorNorm.
