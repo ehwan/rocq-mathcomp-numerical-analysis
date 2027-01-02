@@ -6,28 +6,41 @@ This document defines the coding and proof style for this repository. Follow Mat
 
 1. **Vertical readability**: Put one conceptual unit per line. Avoid horizontal compression (`;`, `[... | ...]`, `first`, or cramming multiple tactics onto a single line).
 2. **Transparent, intuitive syntax**: Avoid custom syntax notations (`Local Notation`), unfamiliar SSReflect tactics (`suff`, etc.), named internal parameters (`(y := ...)`), and placeholder `_` in lemma applications so proofs read cleanly from top to bottom.
-3. **English ASCII block comments and blank lines**: Place 1–2 line English + ASCII math comments at the start of logical blocks, separated by blank lines.
+3. **English ASCII comments and blank lines**: Separate logical blocks with blank lines. Use a short comment to explain the mathematical idea behind a non-obvious step.
 4. **Pragmatic arithmetic automation**: Avoid verbose manual monotonicity boilerplate; extract only the key supporting facts and delegate mechanical inequalities and algebra to `lia`, `lra`, `nra`, `ring`, and `field`.
 5. **Self-contained declarations**: Keep public lemmas and file structure readable without forcing the reader to chase hidden context or custom grammar.
 
 ---
 
-## 1. Macro — Files, Sections, and Abbreviations
+## 1. Macro — Files, Sections, and Public APIs
 
 - **File granularity**: Do not enforce a fixed file size or splitting rule; organize files flexibly by topic.
-- **Parallel 1D and `normedModType` layout**: Place 1D (`R -> R`) theory and its `normedModType R` generalization in parallel `Section`s within the same file so corresponding lemmas are easy to compare.
 - **Top-of-file roadmap comment**: For files with multiple sections, place a brief (3–6 line) English ASCII roadmap comment at the top summarizing each section's role and order.
 
   ```coq
-  (* Taylor remainder theorems:
-     1. taylor_bound         -- 1D Taylor bound via Cauchy MVT
-     2. taylor_bound_v       -- first-order Frechet bound for V -> W
-     3. local_taylor_helpers -- neighborhood and local derivative utilities
-     4. local_taylor         -- Peano and local big-O remainder bounds *)
+  (* Taylor remainder theorems
+     1. local_taylor_helpers -- local derivatives and difference quotients
+     2. vector_comparison and interval_comparison -- mean value inequalities
+     3. taylor_remainders -- interval and local bounds for R -> W
+     4. taylor_bound_v -- first-order Frechet bound for V -> W *)
   ```
 
+- **Definitions and their API**: Put basic evaluation and rewrite lemmas near the definition. Choose a consistent mathematical form for downstream proofs. For example, `taylor_sumS` exposes the last term of the sum without requiring callers to know its indexing.
+  - Unfold definitions in their basic lemmas and unfold proof-local abbreviations freely. Repeated unfolding in callers is a reason to look for or add a rewrite lemma.
+  - Follow MathComp names such as `taylor_sumS`, `op_normD` and `op_normZ`. For example, the following proposed evaluation lemma would replace repeated `rewrite /taylor_term !fctE.` in callers.
+
+  ```coq
+  Lemma taylor_termE (i : nat) (x : R) :
+    taylor_term f i a x = (i`!%:R^-1 * (x - a)^+i) *: f^`(i) a.
+  Proof.
+  by rewrite /taylor_term !fctE.
+  Qed.
+  ```
+
+- **Statements**: Give independently useful conclusions their own lemmas with just the hypotheses they need. Keep facts together when the same witness matters. For example, `nbhs_open_itv2` supplies one radius on which both properties hold.
+- **Public documentation**: For a nontrivial public definition or result, explain its purpose, when to apply it, or how it differs from a nearby result. For example, `taylor_expansion_bound` gives an explicit interval estimate, while `taylor_expansion_big_O` gives a local estimate with an unspecified constant. Put the proof strategy inside `Proof.`
 - **`Section` and `Context` scope**:
-  - In nested sections, put shared parameters in the outer `Context`. Declare parameters that must vary between applications in each subsection. Use named `Hypothesis` declarations for assumptions shared by lemmas in a subsection (see Section 6).
+  - In nested sections, put shared parameters in the outer `Context`. Declare parameters that must vary between applications in each subsection. Use named `Hypothesis` declarations for assumptions shared by lemmas in a subsection (see Section 5).
   - Keep single-theorem hypotheses directly in the `Lemma`/`Theorem` statement so the declaration is self-contained.
 - **Derivatives**: Use `'D_h f` for a directional derivative and `'d f a h` for the Fréchet differential at `a` applied to `h`.
 - **Abbreviations (`Local Abbreviation` / `pose` over `Local Notation`)**:
@@ -41,13 +54,13 @@ This document defines the coding and proof style for this repository. Follow Mat
 
 - **Comments and blank lines**:
   - Write comments in **English with ASCII math only**. Do not use Korean prose or Unicode math symbols (`∀`, `≤`, `ξ`, `⇒`, etc.).
-  - Keep **medium comment density**: do not comment every tactic; instead, put a concise 1–2 line summary or equation at the beginning of each logical block.
-  - Insert **blank lines** between logical blocks to visually separate proof phases.
-- **Inline `have` vs. `Local Lemma`**:
-  - Decide like local closures vs. top-level helper functions in general programming:
-    - If a step tightly depends on proof-local `pose` definitions or branch-specific hypotheses, keep it as an inline `have`.
-    - If it has a clean standalone signature or is reused across proofs, extract it as a `Local Lemma`.
-  - Also extract small `Local Lemma` helpers (e.g., `nbhs_open_itv2`) when repeatedly unpacking conjunction boilerplate would obscure the main argument.
+  - Separate proof phases with blank lines. Start a non-obvious block with 1–2 lines explaining a choice of witness, a reduction, or the key equation. Skip narration of routine tactics.
+  - When rewriting a proof, move useful explanations with the argument. Correct stale comments and remove redundant tactic descriptions. See the choice of `C` in Section 5.
+- **Choosing the scope of a proof step**:
+  - Keep branch-specific reasoning and steps tied to a local `pose` in a typed `have`. Name a step once if it recurs in the same proof.
+  - Try stating the step on its own. If it drops significant assumptions, has a clear mathematical meaning, or simplifies several proofs in the file, extract a `Local Lemma`.
+  - For a reusable fact, look for an existing lemma across files and in MathComp. Put a missing shared lemma next to the concept it describes. For instance, the `taylor_g_zero` step in `taylor_theorem` needs only vanishing derivatives through order `n` at the center. It can be stated for any such function, independently of the Peano estimate.
+- **Proof length**: Above 50 lines, review the proof for independent arguments. Above 100, try splitting it. These are review prompts. Keep a coherent argument together when extraction would just pass its entire local context through a helper.
 - **Local variable and hypothesis naming**:
   - Prefer descriptive `snake_case` with consistent suffixes (`a_in`, `C_pos`, `norm_ge0`, `x_neq_a`, `rem_bound`, `C_bound`, `df_near`, `F_derivable`).
   - Avoid opaque names like `H1` or `Ha`.
@@ -73,14 +86,20 @@ This document defines the coding and proof style for this repository. Follow Mat
   - Example: `have peano := taylor_theorem ltr01.`
 
 ### Lemma Application and Arguments
-- When a goal closes directly with no premises or with **1–2 short hypotheses already in context**, `exact: lemma.` or `exact: (lemma h1 h2).` is allowed.
-  - Examples: `exact: (nbhs_singleton eq_near).`, `exact: (filterI nearP nearQ).`
+- When a goal closes directly with no premises or with **1–2 short hypotheses already in context**, prefer `exact: lemma.` or `exact: (lemma h1 h2).` over bullets that only pass those hypotheses along. Keep distinct mathematical steps visible. For example, given `ha` and `hb` bounding the two norms, separate the triangle inequality from addition of the bounds.
+
+  ```coq
+  apply: le_trans.
+  - exact: ler_normD.
+  - exact: (lerD ha hb).
+  ```
+
 - When a lemma takes **3 or more premises** or requires nontrivial subproofs, apply it without arguments (`apply: lemma.`) and prove each subgoal with bullets.
 - **Disallowed forms**:
   - Placeholder `_` in lemma applications (e.g., `ler_normD _ _`, `taylor_expansion_lagrange a_in _ x_in`)
   - Named internal parameters (e.g., `(y := ...)`, `(is_derive := ...)`)
   - Explicit application with `@`
-- Restrict `_` strictly to **stating an intermediate equation in `rewrite (_ : lhs = rhs).`** and **discarding unused hypotheses in `move=> x _.`**.
+- Use `_` for an intermediate equation in `rewrite (_ : lhs = rhs).`, a pattern such as `congr (_ + _).`, or an unused hypothesis in `move=> x _.`
 - In `rewrite`, pass only value arguments that cannot be inferred from the matched term (e.g., `rewrite -[X in _ --> X](mulr0 C).`).
 
 ### Chaining Inequalities (`le_trans`, etc.)
@@ -96,81 +115,78 @@ This document defines the coding and proof style for this repository. Follow Mat
 ### Arithmetic Tactics (`lia`, `lra`, `nra`, `ring`, `field`)
 - Actively use `lia` (linear integer arithmetic), `lra` (linear real arithmetic), `nra` (nonlinear real arithmetic), `ring` (polynomial equalities), and `field` (rational equalities).
 - Prefer extracting only the key supporting facts via `have` and closing with arithmetic tactics over verbose manual monotonicity proofs (`ler_wpM2l`, `ltW`, `mulr_ge0`, etc.).
-  - Example: prove `have norm_ge0 : 0 <= `|x - a|.` or `have fact_ge1 : (1 : R) <= m.+1`!%:R.` and finish with `by nra.`.
+  - For example, prove ``have norm_ge0 : 0 <= `|x - a|.`` or ``have fact_ge1 : (1 : R) <= m.+1`!%:R.`` and finish with `by nra.`
   - For absolute value bounds like `|x| < a`, extract `-a < x` and `x < a` first before invoking `lra`/`nra`.
 - Use manual `rewrite` only for steps arithmetic tactics cannot handle directly (e.g., clearing denominators with `ler_pdivrMr`) or for core algebraic cancellations.
 
 ---
 
-## 4. `normedModType` Generalization
-
-- To keep proofs generalizable to `normedModType R`, do not unfold scalar multiplication (`*:`) into ring multiplication (`*`) via `rewrite /GRing.scale`; use `lmodType` lemmas (`scaler0`, `scale0r`, `scaler1`, `scalerA`) instead.
-- Distinguish scalar coefficients from vector terms using `scalar *: vector`, and prefer `congr (_ *: _)` over `congr (_ * _)` when the underlying identity relies on `R` coercing scalar multiplication.
-
----
-
-## 5. Quick Reference (Do / Don't)
+## 4. Quick Reference (Do / Don't)
 
 | Topic | Do | Don't |
 |---|---|---|
 | One unit per line | `rewrite invr_gt0.` then `move=> C_pos.` | `rewrite invr_gt0 => C_pos.`, `t1; t2` |
 | `have` | `have a_in : a \in I.` then `- by ...` | `have a_in : a \in I by ...` |
 | `have :=` | `have peano := taylor_theorem ltr01.` (self-evident) | Omitting types of nontrivial intermediate claims |
-| Short application | `exact: (nbhs_singleton eq_near).` (1–2 args) | Cramming 3+ args into one-line `exact:` |
+| Short application | `exact: (lerD ha hb).` for two available bounds | Nesting the entire inequality chain in `exact:` |
 | Placeholders | `apply: le_trans.` then `- exact: ler_normD.` | `apply: (le_trans (ler_normD _ _)).` |
 | Named params | `apply: (le_trans rem_bound).` or `apply: le_trans.` | `apply: (le_trans (y := ...)).` |
 | Arithmetic | Extract key facts with `have`, then `by lra.` / `by nra.` | Manual `ler_wpM2l`/`ltW` monotonicity boilerplate |
-| Comments & spacing | English + ASCII math, medium density, blank lines | Korean prose, Unicode math, dense unspaced blocks |
+| Definitions | Use `taylor_sumS` to expose the last term | Repeatedly unfolding the sum in callers |
+| Statements | Split independent results, keep a shared radius in `nbhs_open_itv2` | Losing the common witness |
+| Public documentation | Explain when to use the local or interval estimate | Repeating the type or detailing tactics |
+| Proof comments | Explain a choice in English and ASCII math, preserve it during edits | Narrating each tactic or retaining a stale explanation |
+| Helper scope | Try stating `taylor_g_zero` using only vanishing derivatives | Carrying unrelated hypotheses into a helper |
+| Proof length | Review above 50 lines, try a split above 100 | Compressing tactics to satisfy a line count |
 | Fréchet differential | `'d f a h` | Hiding the direction in a local notation |
 | Abbreviations | `Local Abbreviation`, `pose`, original names in public API | `Local Notation "'T_' '(' n ')'"` |
 | Nested sections | Outer `Context` for shared parameters, inner `Hypothesis` for shared assumptions | Hoisting a parameter that must vary between applications |
 
 ---
 
-## 6. Canonical Example
+## 5. Canonical Example
 
-Shared context and `le_trans` (excerpt from [taylor.v](./taylor.v) `local_taylor`)
+Adapted from `local_taylor` in [taylor.v](./taylor.v), using the proposed `taylor_termE` from Section 1. The declaration comment explains when the result applies. The proof comments explain the choice of constant and the reduction to the triangle inequality.
 
 ```coq
 Section taylor_remainders.
-Context (R : realType) (a : R) (n : nat).
+Context (R : realType) (W : normedModType R) (a : R) (n : nat).
 
 (* The interval bound and neighborhood helpers are omitted here. *)
 
 Section local_taylor.
-Context (f : R -> R).
+Context (f : R -> W).
 Hypothesis df_near : forall d : nat, (d < n)%N ->
   \forall x \near a, derivable (f^`(d)) x 1.
 Hypothesis df_n : derivable (f^`(n)) a 1.
 
 (* The proof of taylor_theorem is omitted here. *)
 
-(* Local big-O remainder: exists C > 0, |f(x) - T_n[f](x)| <= C |x - a|^{n+1} near a *)
+(* Use this local bound when no Lipschitz constant on an interval is available. *)
 Lemma taylor_expansion_big_O :
   exists2 C : R, 0 < C &
     \forall x \near a, `|f x - taylor_sum f n a x| <= C * `|x - a|^+n.+1.
 Proof.
-(* Peano theorem at n + 1 with eps = 1 *)
+(* With eps = 1, the Peano remainder contributes 1 to the constant.
+   The omitted term of degree n + 1 contributes the norm of its coefficient. *)
 have peano := taylor_theorem ltr01.
-
-(* Set c = f^{(n+1)}(a) / (n+1)! and C = 1 + |c| > 0 *)
-pose c := f^`(n.+1) a / n.+1`!%:R.
+pose c := n.+1`!%:R^-1 *: f^`(n.+1) a.
 exists (1 + `|c|).
 - have c_ge0 : 0 <= `|c|.
   + exact: normr_ge0.
   by lra.
 
-(* |f(x) - T_n(x)| <= |f(x) - T_{n+1}(x)| + |c| |x - a|^{n+1} <= (1 + |c|) |x - a|^{n+1} *)
+(* Split off the omitted term so both bounds share the factor |x - a|^(n+1). *)
 move: peano.
 apply: filterS.
 move=> x rem_bound.
 rewrite (_ : f x - taylor_sum f n a x =
-    (f x - taylor_sum f n.+1 a x) + c * (x - a)^+n.+1).
-- rewrite taylor_sumS /taylor_term !fctE /c.
-  by rewrite opprD addrA subrK.
+    (f x - taylor_sum f n.+1 a x) + (x - a)^+n.+1 *: c).
+- rewrite taylor_sumS taylor_termE /c.
+  by rewrite scalerA mulrC opprD addrA subrK.
 apply: le_trans.
 - exact: ler_normD.
-- rewrite mulrDl normrM normrX.
+- rewrite mulrDl normrZ normrX mulrC.
   rewrite lerD2r.
   exact: rem_bound.
 Qed.
